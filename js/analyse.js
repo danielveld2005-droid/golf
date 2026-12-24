@@ -1,5 +1,5 @@
-import { bewaar, rondes, staat } from "./opslag.js";
-import { alleSlagen, clubProfielen, greenStatistiek, holeStatistiek, rondeStand, trainingsplan, verlies } from "./reken.js";
+import { bewaar, raakInstellingen, rondes, staat } from "./opslag.js";
+import { DOELEN, doelStand, alleSlagen, clubProfielen, greenStatistiek, holeStatistiek, rondeStand, trainingsplan, verlies } from "./reken.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const m = (x) => (x == null ? "–" : Math.round(x)), k1 = (x) => (x == null ? "–" : x.toFixed(1).replace(".", ","));
@@ -48,13 +48,14 @@ export function toonAnalyse(app, baan) {
   }
   const prof = clubProfielen(staat.clubs, alleSlagen(baan, rs)), v = verlies(baan, rs, prof), hs = holeStatistiek(baan, rs).filter((h) => h.n), g = greenStatistiek(baan, rs), plan = trainingsplan(v), wk = week();
   gekozen = prof.find((p) => p.club.id === gekozen)?.club.id || [...prof].sort((a, b) => b.vol - a.vol)[0]?.club.id;
-  const max = Math.max(1, ...v.lijst.map((x) => x.per18)), weinig = v.holes < 54;
+  const max = Math.max(1, ...v.lijst.map((x) => x.per18)), weinig = v.metSlagen < 54, doelen = staat.instellingen.doelen || {};
   app.innerHTML = `<header class="kop"><h1>Analyse</h1><p><label>Periode <select id="periode">${[["alle", "alle rondes"], ["5", "laatste 5 rondes"], ["10", "laatste 10 rondes"]].map(([a, b]) => `<option value="${a}" ${a === periode ? "selected" : ""}>${b}</option>`).join("")}</select></label></p></header>
-    ${weinig ? `<p class="let-op">Gebaseerd op ${v.holes} holes. Zie dit als een eerste indruk; vanaf ongeveer drie rondes van 18 holes wordt het betrouwbaarder.</p>` : ""}
+    ${weinig ? `<p class="let-op">Je slagen zijn gemeten op ${v.metSlagen} holes. Zie de cijfers over clubs en verloren slagen als een eerste indruk; vanaf ongeveer drie rondes van 18 holes wordt het betrouwbaarder.</p>` : ""}
     <div class="analyse">${trend(rs, baan)}
     <section class="blok"><h2>Waar verlies je slagen?</h2><p class="uitleg">Gemiddeld per 18 holes.</p>${staven(v.lijst.map((x) => ({ naam: x.naam, n: x.per18, label: k1(x.per18), tip: x.uitleg })), max)}
       <details><summary>Zo is dit geteld</summary><ul>${v.lijst.map((x) => `<li><b>${x.naam}:</b> ${x.uitleg}.</li>`).join("")}</ul></details></section>
     <section class="blok"><h2>Trainen deze week</h2>${plan.length ? `<ul class="plan">${plan.map((o) => `<li><label><input type="checkbox" data-oef="${esc(o.id)}" ${staat.gedaan[wk + "|" + o.id] ? "checked" : ""}><span><b>${o.titel}</b><small>${o.deel}</small>${o.tekst}</span></label>${o.max ? oefentest(o) : ""}</li>`).join("")}</ul>` : "<p>Er springt nog geen zwak punt uit.</p>"}</section>
+    <section class="blok breed"><h2>Je doelen</h2><p class="uitleg">Je huidige stand is het gemiddelde van je laatste vijf rondes.</p><ul class="doelen">${Object.entries(DOELEN).map(([id, d]) => { const nu = d.nu(baan, alle, staat.instellingen), w = doelen[id], st = w != null ? doelStand(id, w, nu) : null; return `<li><span><b>${d.naam}</b><small>Nu ${k1(nu)}</small></span><label>Doel <input inputmode="decimal" data-doel="${id}" value="${w == null ? "" : String(w).replace(".", ",")}"></label><em class="${st?.gehaald ? "ok" : ""}">${st ? st.tekst : ""}</em></li>`; }).join("")}</ul></section>
     <section class="blok breed"><h2>Je clubs</h2><div class="tabelrol"><table><thead><tr><th>Club<th>Slagen<th>Rekent met<th>Meestal<th>Goede slag<th>Missers<th>Richting</tr></thead><tbody>${prof.map((p) => `<tr class="kies" data-club="${esc(p.club.id)}" aria-selected="${p.club.id === gekozen}"><th><button>${esc(p.club.naam)}</button><td>${p.vol}<td><b>${m(p.normaal)}</b>${p.vol ? "" : p.normaal ? " <small>schatting</small>" : ""}<td>${p.vol >= 3 ? `${m(p.laag)}–${m(p.hoog)}` : "–"}<td>${p.vol >= 3 ? m(p.goed) : "–"}<td>${p.vol >= 3 ? m(p.mis * 100) + "%" : "–"}<td>${p.nDwars >= 3 ? (Math.abs(p.dwars) < 3 ? "recht" : `${m(Math.abs(p.dwars))} m ${p.dwars < 0 ? "links" : "rechts"}`) : "–"}</tr>`).join("")}</tbody></table></div>
       <p class="uitleg">Meters, inclusief uitrollen. Korte slagen naar de green en halve swings tellen niet mee.</p></section>
     <section class="blok"><h2>Spreiding ${esc(prof.find((p) => p.club.id === gekozen)?.club.naam)}</h2>${spreiding(prof.find((p) => p.club.id === gekozen))}<p class="uitleg">Tik in de tabel op een andere club. De richting is gemeten ten opzichte van je richtpunt.</p></section>
@@ -63,6 +64,11 @@ export function toonAnalyse(app, baan) {
     <section class="blok breed"><h2>Je holes</h2><div class="tabelrol"><table><thead><tr><th>Hole<th>Par<th>Gespeeld<th>Score<th>Punten<th>Putts<th class="tekst">Valkuil</tr></thead><tbody>${hs.sort((a, b) => a.punten - b.punten).map((h) => `<tr><th><i class="lus ${h.hole.lus}">${h.hole.nr}</i> ${baan.lussen[h.hole.lus]}<td>${h.hole.par}<td>${h.n}<td>${k1(h.score)}<td>${k1(h.punten)}<td>${k1(h.putts)}<td class="tekst">${h.valkuil}</tr>`).join("")}</tbody></table></div><p class="uitleg">Lastigste hole bovenaan.</p></section></div>`;
   app.querySelector("#periode").onchange = (e) => { periode = e.target.value; toonAnalyse(app, baan); };
   app.querySelectorAll(".kies").forEach((el) => { el.onclick = () => { gekozen = el.dataset.club; const y = scrollY; toonAnalyse(app, baan); scrollTo(0, y); }; });
+  app.querySelectorAll("[data-doel]").forEach((el) => { el.onchange = () => {
+    const n = Number(el.value.replace(",", ".")), d = { ...doelen };
+    if (!el.value.trim()) delete d[el.dataset.doel]; else if (Number.isFinite(n) && n >= 0 && n < 100) d[el.dataset.doel] = n;
+    staat.instellingen.doelen = d; raakInstellingen(); const y = scrollY; toonAnalyse(app, baan); scrollTo(0, y);
+  }; });
   app.querySelectorAll("[data-test]").forEach((el) => { el.onchange = () => {
     const n = Number(el.value);
     if (!el.value.trim() || !Number.isInteger(n) || n < 0 || n > Number(el.dataset.max)) { el.value = ""; return; }

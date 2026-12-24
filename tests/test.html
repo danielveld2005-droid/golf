@@ -1,6 +1,6 @@
 <!DOCTYPE html><meta charset="utf-8"><title>Tests golf</title><pre id="uit">bezig</pre>
 <script type="module">
-import * as g from "../js/geo.js"; import * as r from "../js/reken.js"; import { leeg, voegSamen } from "../js/opslag.js"; import { hindernissen, opLijn } from "../js/boek.js"; import { leesLogboek, naarRonde } from "../js/horloge.js"; import { ontleed } from "../js/wind.js"; import { beeld } from "../js/kaart.js";
+import * as g from "../js/geo.js"; import * as r from "../js/reken.js"; import { leeg, voegSamen } from "../js/opslag.js"; import { hindernissen, opLijn } from "../js/boek.js"; import { leesLogboek, naarRonde } from "../js/horloge.js"; import { vergelijkClubs } from "../js/slim.js"; import { verslag, teDoen } from "../js/extra.js"; import { ontleed } from "../js/wind.js"; import { beeld } from "../js/kaart.js";
 const baan = await (await fetch("../data/baan.json")).json(), hcp = await (await fetch("handicap.json")).json(), uit = []; let n = 0;
 const ok = (naam, x) => { n++; if (!x) uit.push("FOUT " + naam); }, bijna = (a, b, d) => Math.abs(a - b) <= d;
 const mis = []; for (const [l, t, tee, a, z, h] of hcp) for (const v of [a, z]) { n++; const b = r.baanHcp(baan, v, [...l], tee, t); if (b !== h) mis.push(`${l} ${t} ${tee} ${v}: ${b}, tabel ${h}`); }
@@ -40,5 +40,12 @@ ok("samenvoegen", voegSamen(A, B).rondes.length === 2 && voegSamen(A, B).rondes[
 for (const q of Object.values(baan.holes)) ok("hindernissen " + q.ref, hindernissen(baan, q, g.teePunt(q, "geel")).every((x) => x.van >= 30 && x.tot <= q.lengte.geel + 45));
 { const x = opLijn(g.puntOp(h.lijn[0], h.lijn[1], 60, 8), h.lijn); ok("opLijn", bijna(x.langs, 60, .5) && bijna(x.dwars, 8, .5)); }
 { const a = leeg(), c = leeg(); a.notities.P1 = { tekst: "a", t: 1 }; c.notities.P1 = { tekst: "c", t: 2 }; a.tests = [{ id: "x", n: 1, t: 1 }]; c.tests = [{ id: "x", n: 2, t: 2 }]; delete c.gedaan; const s = voegSamen(a, c); ok("notities en tests samen", s.notities.P1.tekst === "c" && s.tests.length === 2); }
+{ const pf = r.clubProfielen(clubs, []); for (const q of Object.values(baan.holes)) { const k = vergelijkClubs(baan, q, g.teePunt(q, "geel"), pf, 200); ok("strategie " + q.ref, k.length > 0 && k.every((x) => Number.isFinite(x.kosten) && x.water >= 0 && x.water + x.bunker <= 1.001)); }
+  const k8 = vergelijkClubs(baan, K8, g.teePunt(K8, "geel"), pf, 200)[0]; ok("strategie par 3 past bij afstand", Math.abs(k8.meters - 135) <= 15); }
+{ const oude = { id: 5, datum: "2026-01-01", lussen: ["P"], baanhcp: 19, holes: { P1: { slagen: [], putts: null, score: 6, klaar: true }, P2: { slagen: [], putts: 3, score: 6, klaar: true } } }, w = r.verlies(baan, [rd, oude], prof);
+  ok("oude kaart verdunt niet", w.metSlagen === 1 && w.lijst.find((x) => x.id === "putten").basis === 2); ok("putts leeg", r.holeStatistiek(baan, [oude]).find((x) => x.hole.ref === "P1").putts === null);
+  const vs = verslag(baan, rd, [rd, oude]); ok("verslag", vs.s.gespeeld === 1 && vs.top?.id === "putten"); ok("nalopen", teDoen(baan, { lussen: ["P"], holes: { P1: { ...hs, green: null } } }).length === 1 && teDoen(baan, oude).length === 0); }
+ok("straf los", r.slagenOpHole({ ...hs, straf: 2 }) === 7); ok("doel", r.doelStand("putts", 36, 34).gehaald && !r.doelStand("punten", 36, 34).gehaald);
+{ const a = leeg(), c = leeg(); a.range = [{ t: 1 }]; c.range = [{ t: 1 }, { t: 2 }]; a.rangeWeg = [2]; ok("range samen", voegSamen(a, c).range.length === 1); }
 document.getElementById("uit").textContent = `${uit.length ? "FOUTEN" : "KLAAR"}: ${n} controles\n${uit.join("\n")}`;
 </script>

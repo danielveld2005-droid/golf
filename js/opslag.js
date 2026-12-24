@@ -8,7 +8,7 @@ const TAS = [
   ["p", "Putter", "P", "putter", null],
 ].map(([id, naam, kort, soort, schatting]) => ({ id, naam, kort, soort, schatting }));
 
-export const leeg = () => ({ versie: 1, instellingen: { hcp: 34, tee: "geel", tabel: null, gewijzigd: 0 }, clubs: TAS.map((c) => ({ ...c })), rondes: [], gedaan: {}, notities: {}, tests: [] });
+export const leeg = () => ({ versie: 1, instellingen: { hcp: 34, tee: "geel", tabel: null, gewijzigd: 0 }, clubs: TAS.map((c) => ({ ...c })), rondes: [], gedaan: {}, notities: {}, tests: [], range: [], rangeWeg: [] });
 export let staat = leeg();
 try { const s = JSON.parse(localStorage.getItem(SLEUTEL)); if (s?.versie === 1) staat = s; }
 catch (e) { localStorage.setItem(SLEUTEL + "-kapot", localStorage.getItem(SLEUTEL)); }
@@ -31,6 +31,8 @@ export function voegSamen(a, b) {
   const notities = { ...b.notities };
   for (const [k, n] of Object.entries(a.notities || {})) if (!notities[k] || n.t >= notities[k].t) notities[k] = n;
   const tests = [...new Map([...(b.tests || []), ...(a.tests || [])].map((t) => [t.t, t])).values()].sort((x, y) => x.t - y.t);
-  return { versie: 1, notities, tests, instellingen: nieuwst.instellingen, clubs: nieuwst.clubs, rondes: [...per.values()].sort((x, y) => x.id - y.id), gedaan: { ...b.gedaan, ...a.gedaan } };
+  const rangeWeg = [...new Set([...(b.rangeWeg || []), ...(a.rangeWeg || [])])];
+  const range = [...new Map([...(b.range || []), ...(a.range || [])].map((x) => [x.t, x])).values()].filter((x) => !rangeWeg.includes(x.t)).sort((x, y) => x.t - y.t);
+  return { versie: 1, notities, tests, range, rangeWeg, instellingen: nieuwst.instellingen, clubs: nieuwst.clubs, rondes: [...per.values()].sort((x, y) => x.id - y.id), gedaan: { ...b.gedaan, ...a.gedaan } };
 }
 export function neemOver(nieuw) { staat = nieuw; bewaar(); }

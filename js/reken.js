@@ -26,7 +26,7 @@ export function handicapSlagen(baan, lussen, bh) {
 }
 
 export const slagenOpHole = (hs) => (hs.streep ? null : hs.score ?? hs.slagen.length + (hs.putts || 0) + strafVan(hs));
-export const strafVan = (hs) => hs.slagen.reduce((s, x) => s + (x.straf || 0), 0);
+export const strafVan = (hs) => hs.slagen.reduce((s, x) => s + (x.straf || 0), hs.straf || 0);
 export const stableford = (score, par, krijgt) => (score == null ? 0 : Math.max(0, 2 + par + krijgt - score));
 
 export function rondeStand(baan, ronde) {
@@ -146,11 +146,14 @@ export const DELEN = {
 export function verlies(baan, rondes, profielen) {
   const per = Object.fromEntries(Object.keys(DELEN).map((k) => [k, 0]));
   const goed = Object.fromEntries(profielen.filter((x) => x.vol >= MIN_VOOR_EIGEN || x.normaal).map((x) => [x.club.id, x.vol >= MIN_VOOR_EIGEN ? x.goed : x.normaal]));
-  let holes = 0;
+  // oude kaarten hebben geen slagen en soms geen putts: die tellen alleen mee waar ze iets over zeggen
+  let holes = 0, metPutts = 0, metSlagen = 0;
   for (const r of rondes) for (const [ref, hs] of Object.entries(r.holes)) {
     if (!hs.klaar) continue;
     holes++;
     const h = baan.holes[ref];
+    if (hs.putts != null) metPutts++;
+    if (hs.slagen.length) metSlagen++;
     per.putten += Math.max(0, (hs.putts || 0) - 2);
     per.straf += strafVan(hs);
     let kort = 0;
@@ -161,8 +164,8 @@ export function verlies(baan, rondes, profielen) {
     }
     per.kort += Math.max(0, kort - 1);
   }
-  const lijst = Object.entries(per).map(([id, n]) => ({ id, ...DELEN[id], n, per18: holes ? (n / holes) * 18 : 0 })).sort((a, b) => b.n - a.n);
-  return { holes, lijst };
+  const lijst = Object.entries(per).map(([id, n]) => ({ id, ...DELEN[id], n, basis: id === "putten" ? metPutts : metSlagen })).map((x) => ({ ...x, per18: x.basis ? (x.n / x.basis) * 18 : 0 })).sort((a, b) => b.per18 - a.per18);
+  return { holes, metSlagen, lijst };
 }
 
 // ---------- per hole ----------
@@ -181,7 +184,7 @@ export function holeStatistiek(baan, rondes) {
     if (drie) w.push([drie, `drie of meer putts in ${drie} van ${l.length}`]);
     if (li) w.push([li, `eerste slag links in ${li} van ${l.length}`]);
     if (re) w.push([re, `eerste slag rechts in ${re} van ${l.length}`]);
-    return { hole: h, n: l.length, score: gem(sc.map((x) => x.score)), punten: gem(l.map((x) => x.punten)), putts: gem(l.map((x) => x.hs.putts || 0)),
+    return { hole: h, n: l.length, score: gem(sc.map((x) => x.score)), punten: gem(l.map((x) => x.punten)), putts: gem(l.filter((x) => x.hs.putts != null).map((x) => x.hs.putts)),
       valkuil: w.sort((a, b) => b[0] - a[0])[0]?.[1] || "" };
   });
 }
@@ -200,6 +203,18 @@ export function greenStatistiek(baan, rondes) {
     if (dwars < -3) t.links++; else if (dwars > 3) t.rechts++;
   }
   return t;
+}
+
+// ---------- doelen ----------
+export const DOELEN = {
+  hcp: { naam: "Handicap", lager: true, nu: (baan, rs, i) => i.hcp },
+  punten: { naam: "Punten per 18 holes", nu: (baan, rs) => { const s = rs.map((r) => rondeStand(baan, r)).filter((x) => x.gespeeld >= 9).slice(0, 5); return s.length ? s.reduce((t, x) => t + (x.punten / x.gespeeld) * 18, 0) / s.length : null; } },
+  putts: { naam: "Putts per 18 holes", lager: true, nu: (baan, rs) => { const g = greenStatistiek(baan, rs.slice(0, 5)); return g.n >= 9 ? (g.putts / g.n) * 18 : null; } },
+};
+export function doelStand(id, doel, nu) {
+  if (nu == null) return { tekst: "Nog te weinig gegevens", gehaald: false };
+  const d = DOELEN[id], over = d.lager ? nu - doel : doel - nu;
+  return over <= 0.05 ? { tekst: "Gehaald", gehaald: true } : { tekst: `Nog ${over.toFixed(1).replace(".", ",")} te gaan`, gehaald: false };
 }
 
 // ---------- trainen ----------

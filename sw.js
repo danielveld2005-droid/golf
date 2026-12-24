@@ -1,7 +1,7 @@
 // Bewaart de app op het toestel, zodat hij zonder internet werkt. Verhoog VERSIE bij elke uitgave.
-const VERSIE = "golf-v2";
+const VERSIE = "golf-v3";
 const BESTANDEN = ["./", "index.html", "style.css", "manifest.webmanifest", "data/baan.json", "iconen/icoon-192.png", "iconen/icoon-512.png",
-  ...["app", "analyse", "boek", "geo", "gps", "horloge", "kaart", "opslag", "reken", "sync", "wind"].map((n) => `js/${n}.js`)];
+  ...["app", "analyse", "boek", "extra", "geo", "gps", "horloge", "kaart", "opslag", "reken", "slim", "sync", "wind"].map((n) => `js/${n}.js`)];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(VERSIE).then((c) => c.addAll(BESTANDEN.map((b) => new Request(b, { cache: "reload" })))).then(() => self.skipWaiting())));
 // Alleen eigen oude versies opruimen: de schaaktrainer staat op hetzelfde adres.
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((n) => Promise.all(n.filter((x) => x.startsWith("golf-") && x !== VERSIE).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
