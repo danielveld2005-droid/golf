@@ -1,0 +1,36 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Tests golf</title><pre id="uit">bezig</pre>
+<script type="module">
+import * as g from "../js/geo.js"; import * as r from "../js/reken.js"; import { leeg, voegSamen } from "../js/opslag.js"; import { beeld } from "../js/kaart.js";
+const baan = await (await fetch("../data/baan.json")).json(), hcp = await (await fetch("handicap.json")).json(), uit = []; let n = 0;
+const ok = (naam, x) => { n++; if (!x) uit.push("FOUT " + naam); }, bijna = (a, b, d) => Math.abs(a - b) <= d;
+const mis = []; for (const [l, t, tee, a, z, h] of hcp) for (const v of [a, z]) { n++; const b = r.baanHcp(baan, v, [...l], tee, t); if (b !== h) mis.push(`${l} ${t} ${tee} ${v}: ${b}, tabel ${h}`); }
+if (mis.length) uit.push(`FOUT handicap ${mis.length}x`, ...mis.slice(0, 25));
+ok("34 geel PA = 36", r.baanHcp(baan, 34, ["P", "A"], "geel", "heren") === 36);
+ok("volgorde lussen", r.baanHcp(baan, 34, ["A", "P"], "geel", "heren") === 36);
+for (const l of [["P", "A"], ["A", "K"], ["K", "P"], ["P"], ["A"], ["K"]]) for (const b of [-3, 0, 17, 36, 41]) ok(`som slagen ${l} ${b}`, Object.values(r.handicapSlagen(baan, l, b)).reduce((s, x) => s + x, 0) === b);
+ok("SI1 krijgt eerste", r.handicapSlagen(baan, ["P", "A"], 1).P8 === 1); ok("plushandicap", r.handicapSlagen(baan, ["P", "A"], -1).A3 === -1);
+ok("stableford", r.stableford(6, 4, 2) === 2 && r.stableford(9, 4, 2) === 0 && r.stableford(null, 4, 2) === 0);
+const o = [51.93, 5.42]; ok("heen en weer", g.afstand(g.vanXy([30, 40], o), o) - 50 < .01);
+const noord = g.vanXy([0, 100], o), q = g.vanXy([10, 90], o), ld = g.langsDwars(o, noord, q); ok("rechts is +", bijna(ld.langs, 90, .1) && bijna(ld.dwars, 10, .1));
+ok("puntOp", g.afstand(g.puntOp(o, noord, 90, 10), q) < .1);
+for (const h of Object.values(baan.holes)) { const a = g.greenAfstanden(h.lijn[0], h); ok("green " + h.ref, a.voor < a.midden && a.midden < a.achter && a.achter - a.voor > 8 && a.achter - a.voor < 60);
+  ok("midden in green " + h.ref, g.binnen(h.midden, h.green)); ok("lengte " + h.ref, bijna(g.lijnLengte(h.lijn), h.lengte.geel, 30)); }
+const b = beeld(baan.holes.P1.lijn[0], baan.holes.P1.midden), p = baan.holes.P1.lijn[1]; ok("kaart terug", g.afstand(b.terug(b.naar(p)), p) < .01); ok("green boven", b.naar(baan.holes.P1.midden)[1] < -200);
+{ const [x] = b.naar(g.puntOp(baan.holes.P1.lijn[0], baan.holes.P1.midden, 100, 20)); ok("rechts op kaart", bijna(x, 20, .1)); }
+const h = baan.holes.P1, T = h.lijn[0], D = g.langsHole(T, h.lijn, 180), s = (club, p, x = {}) => ({ club, p, doel: h.midden, straf: 0, ...x });
+const hs = { slagen: [s("h5", T, { doel: D }), s("i7", g.puntOp(T, D, 170, 12))], green: h.midden, putts: 3, klaar: true }, dt = r.slagDetails(h, hs);
+ok("slagafstand", bijna(dt[0].afstand, Math.hypot(170, 12), .5) && bijna(dt[0].dwars, 12, .2)); ok("score", r.slagenOpHole(hs) === 5);
+ok("straf telt", r.slagenOpHole({ ...hs, slagen: [{ ...hs.slagen[0], straf: 1 }, hs.slagen[1]] }) === 6 && r.slagDetails(h, { ...hs, slagen: [{ ...hs.slagen[0], straf: 1 }, hs.slagen[1]] })[0].afstand === null);
+const clubs = leeg().clubs, sl = (n, d) => Array.from({ length: n }, () => ({ club: "i7", afstand: d, naarGreen: 250, dwars: 5, p: T }));
+let pr = r.clubProfielen(clubs, sl(4, 130)).find((x) => x.club.id === "i7"); ok("schatting schuift", bijna(pr.normaal, 140, .1));
+pr = r.clubProfielen(clubs, sl(15, 130)).find((x) => x.club.id === "i7"); ok("eigen data", bijna(pr.normaal, 130, .1) && pr.recht === 15);
+pr = r.clubProfielen(clubs, [...sl(8, 130), ...sl(2, 20)]).find((x) => x.club.id === "i7"); ok("missers apart", bijna(pr.mis, .2, .01) && pr.mediaan === 130);
+pr = r.clubProfielen(clubs, [...sl(8, 130), ...sl(2, 290), ...sl(1, 0)]).find((x) => x.club.id === "i7"); ok("vergeten slag telt niet", pr.vol === 8 && pr.goed === 130);
+ok("driver zonder schatting", r.clubProfielen(clubs, []).find((x) => x.club.id === "d").normaal === null);
+const prof = r.clubProfielen(clubs, []), K8 = baan.holes.K8; ok("advies par 3", ["i9", "i8"].includes(r.clubAdvies(baan, K8, K8.lijn[0], prof, true).club.id));
+const rd = { id: 1, datum: "2026-12-01", lussen: ["P"], baanhcp: 19, holes: { P1: hs } }; ok("verlies putten", r.verlies(baan, [rd], prof).lijst.find((x) => x.id === "putten").n === 1);
+ok("stand", r.rondeStand(baan, rd).gespeeld === 1); ok("training", r.trainingsplan(r.verlies(baan, [rd], prof)).length > 0); ok("holes", r.holeStatistiek(baan, [rd]).find((x) => x.hole.ref === "P1").valkuil.includes("putts"));
+const A = leeg(), B = leeg(); A.rondes = [{ id: 1, gewijzigd: 5, x: "a" }]; B.rondes = [{ id: 1, gewijzigd: 9, x: "b" }, { id: 2, gewijzigd: 1 }];
+ok("samenvoegen", voegSamen(A, B).rondes.length === 2 && voegSamen(A, B).rondes[0].x === "b" && voegSamen(B, A).rondes[0].x === "b");
+document.getElementById("uit").textContent = `${uit.length ? "FOUTEN" : "KLAAR"}: ${n} controles\n${uit.join("\n")}`;
+</script>

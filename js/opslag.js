@@ -1,0 +1,31 @@
+// Alles wat je invoert staat op dit apparaat (localStorage) en gaat alleen weg als jij synchroniseert of een back-up maakt.
+const SLEUTEL = "golf-gegevens";
+const TAS = [
+  ["d", "Driver", "D", "driver", null], ["h3", "Houten 3", "H3", "hout", 200], ["h5", "Houten 5", "H5", "hout", 185],
+  ["i5", "IJzer 5", "5", "ijzer", 170], ["i6", "IJzer 6", "6", "ijzer", 160], ["i7", "IJzer 7", "7", "ijzer", 150],
+  ["i8", "IJzer 8", "8", "ijzer", 140], ["i9", "IJzer 9", "9", "ijzer", 130], ["pw", "Pitching wedge", "PW", "wedge", 120],
+  ["gw", "Gap wedge", "GW", "wedge", 100], ["w56", "56 graden", "56", "wedge", 80], ["w60", "60 graden", "60", "wedge", 70],
+  ["p", "Putter", "P", "putter", null],
+].map(([id, naam, kort, soort, schatting]) => ({ id, naam, kort, soort, schatting }));
+
+export const leeg = () => ({ versie: 1, instellingen: { hcp: 34, tee: "geel", tabel: null, gewijzigd: 0 }, clubs: TAS.map((c) => ({ ...c })), rondes: [], gedaan: {} });
+export let staat = leeg();
+try { const s = JSON.parse(localStorage.getItem(SLEUTEL)); if (s?.versie === 1) staat = s; }
+catch (e) { localStorage.setItem(SLEUTEL + "-kapot", localStorage.getItem(SLEUTEL)); }
+
+export function bewaar() { localStorage.setItem(SLEUTEL, JSON.stringify(staat)); }
+export const rondes = () => staat.rondes.filter((r) => !r.weg).sort((a, b) => b.id - a.id);
+export const ronde = (id) => staat.rondes.find((r) => r.id === Number(id) && !r.weg);
+export function raak(r) { r.gewijzigd = Date.now(); bewaar(); }
+export function raakInstellingen() { staat.instellingen.gewijzigd = Date.now(); bewaar(); }
+
+/** Twee versies samenvoegen: per ronde wint de laatst gewijzigde. Zo raakt er bij synchroniseren niets kwijt. */
+export function voegSamen(a, b) {
+  if (!b) return a;
+  if (b.versie !== 1) throw new Error("Dit bestand is niet van de golfapp.");
+  const per = new Map(b.rondes.map((r) => [r.id, r]));
+  for (const r of a.rondes) if (!per.has(r.id) || (r.gewijzigd || 0) >= (per.get(r.id).gewijzigd || 0)) per.set(r.id, r);
+  const nieuwst = (a.instellingen.gewijzigd || 0) >= (b.instellingen.gewijzigd || 0) ? a : b;
+  return { versie: 1, instellingen: nieuwst.instellingen, clubs: nieuwst.clubs, rondes: [...per.values()].sort((x, y) => x.id - y.id), gedaan: { ...b.gedaan, ...a.gedaan } };
+}
+export function neemOver(nieuw) { staat = nieuw; bewaar(); }
