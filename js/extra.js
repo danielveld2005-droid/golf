@@ -1,7 +1,9 @@
 // Schermen rond een ronde: nalopen, verslag, oude kaart invoeren en drivingrange.
 import { greenSvg, holeSvg, tikPunt } from "./kaart.js";
 import { bewaar, raak, raakInstellingen, ronde, rondes, staat } from "./opslag.js";
-import { alleSlagen, baanHcp, clubProfielen, dagresultaat, DELEN, holesVan, LIGGING, mediaan, OEFENINGEN, rondeStand, slagenOpHole, verlies } from "./reken.js";
+import { resultaat } from "./cijfers.js";
+import { nieuwGehaald } from "./terugblik.js";
+import { alleSlagen, baanHcp, clubProfielen, DELEN, holesVan, LIGGING, mediaan, OEFENINGEN, rondeStand, slagenOpHole, verlies } from "./reken.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const k1 = (x) => (x == null ? "–" : x.toFixed(1).replace(".", ",")), m = Math.round;
@@ -43,9 +45,10 @@ export function toonVerslag(app, baan, id) {
   const r = ronde(id);
   if (!r) return (location.hash = "#start");
   const v = verslag(baan, r, rondes()), naam = (x) => `<li><i class="lus ${x.hole.lus}">${x.hole.nr}</i> <span>${x.score == null ? "streep" : `${x.score} slagen op een par ${x.hole.par}`}</span><b>${x.punten} pt</b></li>`;
-  const verschil = v.gemPunten == null ? null : v.per18 - v.gemPunten, oef = v.top && OEFENINGEN[v.top.id][0], dag = dagresultaat(baan, r), open = teDoen(baan, r).length;
+  const verschil = v.gemPunten == null ? null : v.per18 - v.gemPunten, oef = v.top && OEFENINGEN[v.top.id][0], dag = resultaat(baan, r), nieuw = nieuwGehaald(baan, r), open = teDoen(baan, r).length;
   app.innerHTML = `<header class="kop"><h1>Verslag van je ronde</h1><p>${new Date(r.datum).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" })}, ${r.lussen.map((l) => baan.lussen[l]).join(" + ")}</p></header>
     <div class="cijfers"><div><strong>${v.s.punten}</strong>punten</div><div><strong>${v.s.slagen ?? "–"}</strong>slagen</div>${dag != null ? `<div><strong>${k1(dag)}</strong>dagresultaat${r.sd != null ? "" : " (indicatie)"}</div>` : ""}</div>
+    ${nieuw.length ? `<p class="mijlpaal"><b>Nieuw gehaald:</b> ${nieuw.join(", ")}. <a href="#prestaties">Alle prestaties</a></p>` : ""}
     ${open ? `<a class="verder" href="#nalopen/${id}"><b>Loop je ronde na</b><span>Bij ${open} ${open === 1 ? "hole" : "holes"} mist je plek op de green</span></a>` : ""}
     ${verschil == null ? "" : `<p class="let-op">${Math.abs(verschil) < 1.5 ? "Dit was ongeveer jouw gemiddelde ronde." : verschil > 0 ? `Beter dan gemiddeld: ${k1(verschil)} punten meer per 18 holes.` : `Minder dan gemiddeld: ${k1(-verschil)} punten minder per 18 holes.`}</p>`}
     <section class="blok"><h2>Je beste holes</h2>${v.beste.length ? `<ul class="uitslag">${v.beste.map(naam).join("")}</ul>` : `<p class="uitleg">Geen hole met drie punten of meer.</p>`}</section>

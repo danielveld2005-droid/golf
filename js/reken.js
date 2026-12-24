@@ -1,5 +1,5 @@
 // Alle golfregels en analyses. Geen scherm en geen opslag, zodat tests/test.html alles kan narekenen.
-import { afstand, binnen, greenAfstanden, langsDwars, langsHole, puntOp } from "./geo.js";
+import { afstand, binnen, greenAfstanden, inWater, langsDwars, langsHole, puntOp } from "./geo.js";
 
 // ---------- handicap en Stableford ----------
 export function combinatie(lussen) {
@@ -129,7 +129,7 @@ export function clubAdvies(baan, hole, p, profielen, eerste) {
     let kant = null;
     for (const dw of [0, -15, 15]) for (const dl of [0, -12, 12]) {
       const q = puntOp(p, doel, beste.normaal + dl, dw);
-      if (kant == null && baan.vlakken[soort].some((r) => binnen(q, r))) kant = dw;
+      if (kant == null && (soort === "water" ? inWater(baan.vlakken, q) : baan.vlakken[soort].some((r) => binnen(q, r)))) kant = dw;
     }
     if (kant != null) g.push(`${naam} ${kant < 0 ? "links" : kant > 0 ? "rechts" : "op je lijn"}`);
   }

@@ -13,6 +13,9 @@ export function binnen(p, ring) {
   return r;
 }
 
+/** Water, maar niet op een eiland (de greens van Appel 8 en Kersen 5). */
+export const inWater = (vlakken, p, water = vlakken.water) => water.some((r) => binnen(p, r)) && !(vlakken.eiland || []).some((r) => binnen(p, r));
+
 /** Afstand langs en dwars op de lijn van -> doel. dwars > 0 = rechts van de lijn. */
 export function langsDwars(van, doel, punt) {
   const [dx, dy] = xy(doel, van), [px, py] = xy(punt, van), L = Math.hypot(dx, dy) || 1;

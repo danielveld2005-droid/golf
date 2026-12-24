@@ -1,5 +1,5 @@
 // Tekent een hole als SVG, gedraaid zodat je altijd naar boven speelt.
-import { xy, vanXy } from "./geo.js";
+import { binnen, xy, vanXy } from "./geo.js";
 
 const veilig = (n) => n.toFixed(1);
 /** Omrekening tussen posities en tekening. van = onderkant, naar = bovenkant. */
@@ -22,6 +22,8 @@ export function vlakkenSvg(baan, b, [x, y, w, h], hole, zonderGreen) {
   const ziet = (ring) => ring.some((p) => { const [a, c] = b.naar(p); return a > x - 60 && a < x + w + 60 && c > y - 60 && c < y + h + 60; });
   const laag = (k, ringen) => `<path class="v-${k}" d="${ringen.map((r) => pad(b, r)).join("")}"/>`;
   const uit = ["rough", "fairway", "water", "tee"].map((k) => laag(k, baan.vlakken[k].filter((r) => k === "water" || ziet(r))));
+  const eiland = (baan.vlakken.eiland || []).filter(ziet), erop = (r) => eiland.some((x) => binnen(r[0], x));
+  if (eiland.length) uit.splice(3, 0, laag("eiland", eiland), laag("rough", baan.vlakken.rough.filter(erop)), laag("fairway", baan.vlakken.fairway.filter(erop)));   // boven het water
   if (!zonderGreen) uit.push(laag("green", baan.vlakken.green.filter(ziet)));
   uit.push(laag("bunker", baan.vlakken.bunker.filter(ziet)), laag("eigengreen", [hole.green]));
   return uit.join("");

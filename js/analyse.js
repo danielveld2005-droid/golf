@@ -50,6 +50,7 @@ export function toonAnalyse(app, baan) {
   gekozen = prof.find((p) => p.club.id === gekozen)?.club.id || [...prof].sort((a, b) => b.vol - a.vol)[0]?.club.id;
   const max = Math.max(1, ...v.lijst.map((x) => x.per18)), weinig = v.metSlagen < 54, doelen = staat.instellingen.doelen || {};
   app.innerHTML = `<header class="kop"><h1>Analyse</h1><p><label>Periode <select id="periode">${[["alle", "alle rondes"], ["5", "laatste 5 rondes"], ["10", "laatste 10 rondes"]].map(([a, b]) => `<option value="${a}" ${a === periode ? "selected" : ""}>${b}</option>`).join("")}</select></label></p></header>
+    <div class="knoppen"><a class="knop" href="#verloop">Handicapverloop</a><a class="knop" href="#watals">Wat als…</a><a class="knop" href="#prestaties">Prestaties</a><a class="knop" href="#seizoen">Seizoen</a></div>
     ${weinig ? `<p class="let-op">Je slagen zijn gemeten op ${v.metSlagen} holes. Zie de cijfers over clubs en verloren slagen als een eerste indruk; vanaf ongeveer drie rondes van 18 holes wordt het betrouwbaarder.</p>` : ""}
     <div class="analyse">${trend(rs, baan)}
     <section class="blok"><h2>Waar verlies je slagen?</h2><p class="uitleg">Gemiddeld per 18 holes.</p>${staven(v.lijst.map((x) => ({ naam: x.naam, n: x.per18, label: k1(x.per18), tip: x.uitleg })), max)}

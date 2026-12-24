@@ -44,10 +44,10 @@ rating = {k: {"heren": dict(zip(TEES, h)), "dames": dict(zip(TEES[1:], d))} for 
 
 el = json.load(open("bron/osm.json"))["elements"]
 rond = lambda g: [[round(p["lat"], 6), round(p["lon"], 6)] for p in g]
-def ringen(e):
-    """Buitenranden van een vlak; losse stukken van een relatie worden aan elkaar geknoopt."""
+def ringen(e, binnenkant=False):
+    """Buitenranden van een vlak (of de gaten erin); losse stukken van een relatie worden aan elkaar geknoopt."""
     if e["type"] == "way": return [rond(e["geometry"])]
-    st = [rond(m["geometry"]) for m in e["members"] if m.get("role") != "inner" and m.get("geometry")]
+    st = [rond(m["geometry"]) for m in e["members"] if (m.get("role") == "inner") == binnenkant and m.get("geometry")]
     uit = []
     while st:
         r = st.pop(0)
@@ -60,10 +60,11 @@ def ringen(e):
             else: break
         uit.append(r)
     return uit
-vlakken = {k: [] for k in ("green", "bunker", "fairway", "water", "tee", "rough")}
+vlakken = {k: [] for k in ("green", "bunker", "fairway", "water", "tee", "rough", "eiland")}
 for e in el:
     t = e.get("tags", {}).get("golf") or e.get("tags", {}).get("natural")
     if t in vlakken and e["type"] != "node": vlakken[t] += [r for r in ringen(e) if len(r) > 3]
+    if t == "water" and e["type"] == "relation": vlakken["eiland"] += [r for r in ringen(e, True) if len(r) > 3]   # land midden in het water
 
 holes, bijgreen = {}, {}
 for e in el:

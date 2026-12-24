@@ -1,5 +1,5 @@
 // Strategie: welke club geeft vanaf een plek gemiddeld het beste vervolg, met jouw spreiding.
-import { afstand, binnen, puntOp } from "./geo.js";
+import { afstand, binnen, inWater, puntOp } from "./geo.js";
 import { richtpunt } from "./reken.js";
 
 const Q = [-1.5, -0.8, -0.25, 0.25, 0.8, 1.5];   // zes even waarschijnlijke uitkomsten van een normale verdeling (bij benadering)
@@ -13,7 +13,7 @@ export function vergelijkClubs(baan, hole, van, profielen, langste) {
     let kosten = 0, nat = 0, zand = 0, kort = 0, n = 0;
     for (const a of Q) for (const b of Q) {
       const p = puntOp(van, doel, x.normaal + a * lengte, scheef + b * zij), rest = afstand(p, hole.midden);
-      const w = water.some((r) => binnen(p, r)), z = !w && bunker.some((r) => binnen(p, r)), green = binnen(p, hole.green), f = fairway.some((r) => binnen(p, r));
+      const w = inWater(baan.vlakken, p, water), z = !w && bunker.some((r) => binnen(p, r)), green = binnen(p, hole.green), f = fairway.some((r) => binnen(p, r));
       n++; if (w) nat++; if (z) zand++; if (green || f) kort++;
       kosten += (green ? 2 : 2.4 + rest / langste) + (w ? 1.6 : z ? 0.6 : green || f ? 0 : 0.2);
     }

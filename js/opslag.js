@@ -8,7 +8,7 @@ const TAS = [
   ["p", "Putter", "P", "putter", null],
 ].map(([id, naam, kort, soort, schatting]) => ({ id, naam, kort, soort, schatting }));
 
-export const leeg = () => ({ versie: 1, instellingen: { hcp: 34, tee: "geel", tabel: null, gewijzigd: 0 }, clubs: TAS.map((c) => ({ ...c })), rondes: [], gedaan: {}, notities: {}, tests: [], range: [], rangeWeg: [] });
+export const leeg = () => ({ versie: 1, instellingen: { hcp: 34, tee: "geel", tabel: null, gewijzigd: 0 }, clubs: TAS.map((c) => ({ ...c })), rondes: [], gedaan: {}, notities: {}, tests: [], range: [], rangeWeg: [], lessen: [] });
 export let staat = leeg();
 try { const s = JSON.parse(localStorage.getItem(SLEUTEL)); if (s?.versie === 1) staat = s; }
 catch (e) { localStorage.setItem(SLEUTEL + "-kapot", localStorage.getItem(SLEUTEL)); }
@@ -20,6 +20,8 @@ export function raak(r) { r.gewijzigd = Date.now(); bewaar(); }
 export function raakInstellingen() { staat.instellingen.gewijzigd = Date.now(); bewaar(); }
 
 export function raakNotitie(ref, tekst) { (staat.notities ||= {})[ref] = { tekst, t: Date.now() }; bewaar(); }
+
+export function raakLes(l) { l.gewijzigd = Date.now(); bewaar(); }
 
 /** Twee versies samenvoegen: per ronde wint de laatst gewijzigde. Zo raakt er bij synchroniseren niets kwijt. */
 export function voegSamen(a, b) {
@@ -33,6 +35,7 @@ export function voegSamen(a, b) {
   const tests = [...new Map([...(b.tests || []), ...(a.tests || [])].map((t) => [t.t, t])).values()].sort((x, y) => x.t - y.t);
   const rangeWeg = [...new Set([...(b.rangeWeg || []), ...(a.rangeWeg || [])])];
   const range = [...new Map([...(b.range || []), ...(a.range || [])].map((x) => [x.t, x])).values()].filter((x) => !rangeWeg.includes(x.t)).sort((x, y) => x.t - y.t);
-  return { versie: 1, notities, tests, range, rangeWeg, instellingen: nieuwst.instellingen, clubs: nieuwst.clubs, rondes: [...per.values()].sort((x, y) => x.id - y.id), gedaan: { ...b.gedaan, ...a.gedaan } };
+  const lessen = [...[...(b.lessen || []), ...(a.lessen || [])].reduce((q, l) => (!q.has(l.t) || l.gewijzigd >= q.get(l.t).gewijzigd ? q.set(l.t, l) : q), new Map()).values()].sort((x, y) => x.t - y.t);
+  return { versie: 1, lessen, notities, tests, range, rangeWeg, instellingen: nieuwst.instellingen, clubs: nieuwst.clubs, rondes: [...per.values()].sort((x, y) => x.id - y.id), gedaan: { ...b.gedaan, ...a.gedaan } };
 }
 export function neemOver(nieuw) { staat = nieuw; bewaar(); }
