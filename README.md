@@ -7,3 +7,9 @@ Persoonlijke golfapp voor De Batouwe: slagen vastleggen met GPS, clubafstanden, 
 - Verhoog `VERSIE` in `sw.js` bij elke uitgave.
 
 Rondes staan alleen op het eigen apparaat, tenzij je synchroniseren aanzet. Kaartgegevens: © OpenStreetMap-bijdragers, ODbL.
+
+## Horloge (Garmin Approach S60)
+- `python3 tools/maak_horloge.py` maakt de baangegevens en je persoonlijke plan (dat laatste blijft buiten git).
+- `horloge/demo.jungle` bouwt met tests en nagebootste GPS, alleen voor de simulator.
+- `python3 tools/golfhorloge.py` zet de app op een aangesloten horloge en haalt rondes eraf.
+- `tests/fuzz.html?zaad=1&n=60` speelt willekeurige rondes na en opent elk scherm.

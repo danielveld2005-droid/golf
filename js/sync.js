@@ -8,7 +8,7 @@ export const neemSchaakToken = () => localStorage.setItem(TOKEN, localStorage.ge
 export const zetToken = (t) => (t ? localStorage.setItem(TOKEN, t.trim()) : localStorage.removeItem(TOKEN));
 
 async function api(method, pad, data) {
-  const r = await fetch("https://api.github.com" + pad, { method, cache: "no-store",
+  const r = await fetch("https://api.github.com" + pad, { method, cache: "no-store", signal: AbortSignal.timeout(20000),
     headers: { Authorization: `Bearer ${localStorage.getItem(TOKEN)}`, Accept: "application/vnd.github+json" }, body: data && JSON.stringify(data) });
   if (r.status === 401) throw new Error("De GitHub-sleutel klopt niet (meer).");
   if (!r.ok) throw new Error(`GitHub gaf fout ${r.status}.`);
@@ -45,7 +45,7 @@ export function synchroniseer(baan) {
     let daar = null;
     if (id) {
       const f = (await api("GET", `/gists/${id}`)).files[BESTAND];
-      daar = JSON.parse(f.truncated ? await (await fetch(f.raw_url)).text() : f.content);
+      daar = JSON.parse(f.truncated ? await (await fetch(f.raw_url, { signal: AbortSignal.timeout(20000) })).text() : f.content);
     }
     if (daar) neemOver(voegSamen(staat, daar));    // eerst samenvoegen, zodat een verwijderde ronde niet terugkomt
     const nieuw = await haalHorloge(horloge, baan);

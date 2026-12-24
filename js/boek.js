@@ -24,10 +24,11 @@ export function hindernissen(baan, hole, tee) {
   for (const [soort, naam] of [["bunker", "Bunker"], ["water", "Water"]]) for (const ring of baan.vlakken[soort]) {
     // randen fijner maken: lange waterkanten hebben weinig hoekpunten
     const fijn = ring.slice(1).flatMap((b, i) => { const a = ring[i], n = Math.max(1, Math.ceil(afstand(a, b) / 5)); return n > 200 ? [] : Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); });
-    const q = fijn.map((p) => opLijn(p, hole.lijn)).filter((x) => x.d < 28 && x.langs - begin > 30 && x.langs < eind + 5);
+    const q = fijn.map((p) => ({ ...opLijn(p, hole.lijn), p })).filter((x) => x.d < 28 && x.langs - begin > 30 && x.langs < eind + 5);
     if (!q.length) continue;
     const dw = q.map((x) => x.dwars), l = q.map((x) => x.langs - begin);
-    uit.push({ naam, van: m(Math.min(...l)), tot: m(Math.max(...l)), kant: Math.min(...dw) < -4 && Math.max(...dw) > 4 ? "over de lijn" : dw.reduce((s, x) => s + x, 0) < 0 ? "links" : "rechts" });
+    const opVolgorde = [...q].sort((x, y) => x.langs - y.langs);
+    uit.push({ begin: opVolgorde[0].p, eind: opVolgorde.at(-1).p, naam, van: m(Math.min(...l)), tot: m(Math.max(...l)), kant: Math.min(...dw) < -4 && Math.max(...dw) > 4 ? "over de lijn" : dw.reduce((s, x) => s + x, 0) < 0 ? "links" : "rechts" });
   }
   return uit.sort((a, b) => a.van - b.van);
 }

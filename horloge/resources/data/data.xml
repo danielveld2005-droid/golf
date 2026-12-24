@@ -2,4 +2,7 @@
   <jsonData id="lusP" filename="lusP.json"></jsonData>
   <jsonData id="lusA" filename="lusA.json"></jsonData>
   <jsonData id="lusK" filename="lusK.json"></jsonData>
+  <jsonData id="eigenP" filename="eigenP.json"></jsonData>
+  <jsonData id="eigenA" filename="eigenA.json"></jsonData>
+  <jsonData id="eigenK" filename="eigenK.json"></jsonData>
 </resources>

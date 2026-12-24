@@ -16,12 +16,12 @@ export function toonPlannen(app, baan) {
   app.innerHTML = `<header class="kop"><h1>Je moeilijkste holes</h1><p>Per hole een rustig plan om 2 punten te halen, vanaf tee ${esc(i.tee)}.</p></header><div class="plannen">${l.map(({ hole, n, score, punten }) => {
     const p = speelplan(baan, hole, i, pr);
     if (!p) return "";
-    const kaart = holeSvg(baan, hole, { slagen: p.stappen.map((s) => ({ p: s.van })), green: hole.midden }).html, risico = (s) => [s.water >= 0.05 ? `${m(s.water * 100)}% kans op water` : "", s.bunker >= 0.1 ? `${m(s.bunker * 100)}% kans op een bunker` : ""].filter(Boolean).join(", ");
+    const kaart = holeSvg(baan, hole, { slagen: p.stappen.map((s) => ({ p: s.van })), green: hole.midden }).html, risico = (s) => [s.water >= 0.05 ? `${m(s.water * 100)}% kans op water` : "", s.bunker >= 0.1 ? `${m(s.bunker * 100)}% kans op een bunker` : "", s.misWater ? "een misser belandt in het water" : ""].filter(Boolean).join(", ");
     return `<section class="blok"><h2>${lus(hole)} ${baan.lussen[hole.lus]} ${hole.nr}</h2><p class="uitleg">Par ${hole.par}, ${hole.lengte[i.tee]} m. Jij slaat hier gemiddeld ${k1(score)} en haalt ${k1(punten)} punten (${n} ${n === 1 ? "ronde" : "rondes"}).</p>
       <p class="doelregel"><strong>${p.doel}</strong> slagen is genoeg voor 2 punten</p>${kaart}
       <ol class="stappen">${p.stappen.map((s) => `<li><b>${s.half ? "Kort slagje met " : ""}${esc(s.club.naam)}</b><span>${m(s.meters)} m${s.rest ? `, dan nog ${m(s.rest)} m` : ", naar de green"}</span>${risico(s) ? `<small class="let">${risico(s)}</small>` : ""}</li>`).join("")}<li><b>Twee putts</b></li></ol>
       <p>${p.over > 0 ? `Dan houd je nog <b>${p.over} ${p.over === 1 ? "slag" : "slagen"}</b> over. Je hoeft dus niets te forceren na een misser.` : p.over === 0 ? "Dit past precies: een misser kost je een punt." : "Twee punten is hier krap. Met één punt ben je ook goed bezig."}</p><a class="knop" href="#boek/${hole.ref}">Open in baanboekje</a></section>`; }).join("")}</div>
-    <p class="uitleg">Dit plan rekent met je clubafstanden en houdt rekening met water en bunkers, niet met bomen. Zolang je weinig slagen hebt gemeten, zijn de kansen een ruwe schatting.</p>`;
+    <p class="uitleg">Dit plan rekent met je clubafstanden en houdt rekening met missers, water en bunkers, niet met bomen. Zolang je weinig slagen hebt gemeten, zijn de kansen een ruwe schatting.</p>`;
 }
 
 // ---------- handicapverloop ----------

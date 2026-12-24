@@ -1,6 +1,7 @@
 using Toybox.Application as App;
 using Toybox.Attention;
 using Toybox.Graphics as Gfx;
+using Toybox.Math;
 using Toybox.Position;
 using Toybox.System;
 using Toybox.WatchUi as Ui;
@@ -20,10 +21,13 @@ class GolfApp extends App.AppBase {
     function initialize() { AppBase.initialize(); }
     function onStart(s) {
         gR = new Ronde();
+        if (self has :demo) { demo(); }
         if (gR.voelen) { gR.luister(true); }
         Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:opPositie));
     }
     function opPositie(info) { gR.opPositie(info); }
+    (:demo) var mDemo;
+    (:demo) function demo() { mDemo = new Demo(); }
     function onStop(s) {
         gR.bewaar(); gR.stopOpname();
         if (gR.voelen) { gR.luister(false); }
@@ -31,7 +35,7 @@ class GolfApp extends App.AppBase {
     }
     function getInitialView() {
         if (gR.bezig()) { gR.neemOp(); return [new HoleView(), new HoleDelegate()]; }
-        var v = new KeuzeView("Eerste lus", ["Peren", "Appel", "Kersen"], 1, -1);
+        var v = new KeuzeView("Eerste lus", ["Peren", "Appel", "Kersen", "Oude rondes"], 1, -1);
         return [v, new LusDelegate(v, "")];
     }
 }
@@ -71,6 +75,9 @@ class LusDelegate extends Ui.BehaviorDelegate {
         if (i < 0) { return true; }
         var over = "PAK";
         if (eerste.length() == 0) {
+            if (i == 3) {   // opnieuw in het logboek zetten, als je ze nog niet had overgenomen
+                var n0 = gR.logOud(); tril(n0 > 0 ? 1 : 2); v.titel = n0 + " in logboek"; Ui.requestUpdate(); return true;
+            }
             var l = over.substring(i, i + 1), namen = [], n;
             for (var j = 0; j < 3; j++) { if (j != i) { namen.add(LUS_NAAM[over.substring(j, j + 1)]); } }
             namen.add("Geen (9 holes)");
@@ -149,11 +156,13 @@ class HoleView extends Ui.View {
         if (d == null) {
             dc.drawText(120, 84, Gfx.FONT_SMALL, "GPS zoeken...", MID);
         } else {
-            dc.drawText(120, 82, Gfx.FONT_NUMBER_HOT, d[1].toString(), MID);
-            dc.drawText(32, 82, Gfx.FONT_SMALL, d[0].toString(), MID);
-            dc.drawText(208, 82, Gfx.FONT_SMALL, d[2].toString(), MID);
+            dc.drawText(120, 74, Gfx.FONT_NUMBER_HOT, d[1].toString(), MID);
+            dc.drawText(32, 76, Gfx.FONT_SMALL, d[0].toString(), MID);
+            dc.drawText(208, 76, Gfx.FONT_SMALL, d[2].toString(), MID);
         }
-        dc.setColor(0xAAAAAA, Gfx.COLOR_TRANSPARENT); dc.fillRoundedRectangle(20, 122, 200, 40, 8);
+        var s = gR.sindsSlag(), onder = s != null ? "vorige slag " + s + " m" : (n == 0 ? "2 pt = " + gR.twee(gR.nr) : "");
+        dc.drawText(120, 112, Gfx.FONT_XTINY, onder, MID);
+        dc.setColor(0xAAAAAA, Gfx.COLOR_TRANSPARENT); dc.fillRoundedRectangle(20, 124, 200, 38, 8);
         dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT);
         dc.drawText(120, 142, Gfx.FONT_SMALL, "Club " + CLUB_NAAM[c] + (cm > 0 ? "  " + cm + " m" : ""), MID);
         dc.setColor(gR.vers() ? GEEL : 0xAAAAAA, Gfx.COLOR_TRANSPARENT); dc.fillRectangle(0, 168, 240, 72);
@@ -173,7 +182,7 @@ class HoleDelegate extends Ui.BehaviorDelegate {
         var y = e.getCoordinates()[1];
         if (y >= 166) { slag(); }
         else if (y >= 118) { var v = new KeuzeView("Club", CLUB_NAAM, 4, gR.gekozen()); Ui.pushView(v, new ClubDelegate(v), Ui.SLIDE_UP); }
-        else { naarScore(); }
+        else { Ui.pushView(new InfoView(), new InfoDelegate(), Ui.SLIDE_DOWN); }
         return true;
     }
     function onKey(e) { if (e.getKey() == Ui.KEY_ENTER) { slag(); return true; } return false; }
@@ -205,6 +214,42 @@ class OptieDelegate extends Ui.BehaviorDelegate {
     }
 }
 
+// ---------- plan en hindernissen ----------
+class InfoView extends Ui.View {
+    hidden var mStand, mGem, mPlan;
+    function initialize() {
+        View.initialize();
+        // één keer uitrekenen: matchplay over twee lussen moet kaarten laden
+        var m = gR.match(), g = gR.gemiddeld(gR.nr), p = gR.eigen(gR.nr)[2];
+        mStand = m == 0 ? "Match: gelijk" : "Match: " + m.abs() + (m > 0 ? " voor" : " achter");
+        mGem = g[0] > 0 ? "jij gemiddeld " + (Math.round(g[1] * 10).toNumber() / 10) + "," + (Math.round(g[1] * 10).toNumber() % 10) : "nog niet gespeeld";
+        mPlan = ""; for (var i = 0; i < p.size(); i++) { mPlan += (i > 0 ? " - " : "") + CLUB_NAAM[p[i]]; }
+    }
+    function onUpdate(dc) {
+        var l = gR.voorJe(), w = gR.windTekst(), y = 134;
+        dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_WHITE); dc.clear();
+        dc.drawText(120, 26, Gfx.FONT_SMALL, "2 pt = " + gR.twee(gR.nr), MID);
+        dc.drawText(120, 49, Gfx.FONT_XTINY, mGem, MID);
+        dc.drawText(120, 74, Gfx.FONT_SMALL, mPlan, MID);
+        dc.drawText(120, 97, Gfx.FONT_XTINY, mStand, MID);
+        dc.setColor(0xAAAAAA, Gfx.COLOR_TRANSPARENT); dc.drawLine(20, 111, 220, 111);
+        if (w != null) { dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT); dc.drawText(120, 124, Gfx.FONT_XTINY, w, MID); y = 145; }
+        for (var i = 0; i < l.size() && y < 215; i++) {
+            var h = l[i];
+            dc.setColor(h[0] == 0 ? 0x0055AA : 0xAA5500, Gfx.COLOR_TRANSPARENT);
+            dc.drawText(120, y, Gfx.FONT_XTINY, (h[0] == 0 ? "Water" : "Bunker") + (h[1] == 1 ? " L " : (h[1] == 2 ? " R " : " ")) + h[2] + (h[3] > h[2] ? "-" + h[3] : ""), MID);
+            y += 21;
+        }
+        if (l.size() == 0) { dc.setColor(0x555555, Gfx.COLOR_TRANSPARENT); dc.drawText(120, y + 10, Gfx.FONT_XTINY, gR.vers() ? "geen hindernissen" : "wacht op GPS", MID); }
+    }
+}
+class InfoDelegate extends Ui.BehaviorDelegate {
+    function initialize() { BehaviorDelegate.initialize(); }
+    function onTap(e) { Ui.popView(Ui.SLIDE_UP); return true; }
+    function onSwipe(e) { Ui.popView(Ui.SLIDE_UP); return true; }
+    function onBack() { Ui.popView(Ui.SLIDE_UP); return true; }
+}
+
 // ---------- score ----------
 class ScoreView extends Ui.View {
     function initialize() { View.initialize(); }
@@ -218,10 +263,11 @@ class ScoreView extends Ui.View {
     function onUpdate(dc) {
         dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_BLACK); dc.clear();
         dc.drawText(120, 24, Gfx.FONT_XTINY, LUS_NAAM[gR.lus()] + " " + gR.holeNr(), MID);
-        regel(dc, 38, "Putts", gR.hole()[0]); regel(dc, 82, "Straf", gR.hole()[4]); regel(dc, 126, "Score", gR.score());
+        regel(dc, 38, "Putts", gR.hole()[0]); regel(dc, 82, "Straf", gR.hole()[4]); regel(dc, 126, "Score", leeg() ? "-" : gR.score());
         dc.setColor(GEEL, Gfx.COLOR_TRANSPARENT); dc.fillRectangle(0, 170, 240, 70);
-        dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT); dc.drawText(120, 196, Gfx.FONT_SMALL, "Klaar, " + gR.punten(gR.nr) + " pt", MID);
+        dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT); dc.drawText(120, 196, Gfx.FONT_SMALL, leeg() ? "+ of - = " + gR.twee(gR.nr) : "Klaar, " + gR.punten(gR.nr) + " pt", MID);
     }
+    hidden function leeg() { var h = gR.hole(); return h[1] < 0 && h[3].size() == 0; }
 }
 class ScoreDelegate extends Ui.BehaviorDelegate {
     function initialize() { BehaviorDelegate.initialize(); }
@@ -231,7 +277,8 @@ class ScoreDelegate extends Ui.BehaviorDelegate {
         var stap = c[0] < 90 ? -1 : (c[0] > 150 ? 1 : 0);
         if (stap != 0 && c[1] >= 36) {
             var k = c[1] < 80 ? 0 : 4;
-            if (c[1] < 124) { if (h[k] + stap >= 0) { h[k] += stap; if (h[1] >= 0) { h[1] += stap; } } }
+            if (c[1] < 124) { if (h[k] + stap >= 0) { h[k] += stap; if (h[1] >= 0 && h[3].size() > 0) { h[1] += stap; } } }
+            else if (h[1] < 0 && h[3].size() == 0) { h[1] = gR.twee(gR.nr); }   // snelle invoer: begin bij de score voor 2 punten
             else { var s = gR.score() + stap; if (s >= 1) { h[1] = s == h[3].size() + h[0] + h[4] ? -1 : s; } }
             gR.bewaar(); Ui.requestUpdate();
         }
@@ -239,7 +286,7 @@ class ScoreDelegate extends Ui.BehaviorDelegate {
     }
     function onKey(e) { if (e.getKey() == Ui.KEY_ENTER) { klaar(); return true; } return false; }
     hidden function klaar() {
-        if (gR.score() < 1) { tril(2); return; }
+        if (gR.score() < 1 || (gR.hole()[1] < 0 && gR.hole()[3].size() == 0)) { tril(2); return; }
         gR.hole()[2] = 1; gR.bewaar(); tril(1);
         Ui.popView(Ui.SLIDE_LEFT);
         if (!gR.ga(1)) { gR.klaar(); Ui.switchToView(new EindView(), new EindDelegate(), Ui.SLIDE_LEFT); }
@@ -251,7 +298,7 @@ class EindView extends Ui.View {
         var t = 0, n = 0;
         for (var i = 0; i < gR.holes.size(); i++) { var h = gR.holes[i]; if (h[2] == 1) { n++; t += h[1] >= 0 ? h[1] : h[3].size() + h[0] + h[4]; } }
         dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_BLACK); dc.clear();
-        dc.drawText(120, 40, Gfx.FONT_SMALL, n + (n == 1 ? " hole, " : " holes, ") + t + " slagen", MID);
+        dc.drawText(120, 40, Gfx.FONT_XTINY, n + (n == 1 ? " hole, " : " holes, ") + t + " slagen", MID);
         dc.drawText(120, 86, Gfx.FONT_NUMBER_HOT, gR.totaal().toString(), MID);
         dc.drawText(120, 122, Gfx.FONT_XTINY, "punten", MID);
         dc.drawText(120, 142, Gfx.FONT_XTINY, gR.status, MID);

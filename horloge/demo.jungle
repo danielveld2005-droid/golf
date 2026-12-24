@@ -1,0 +1,3 @@
+# Alleen voor de simulator: tests en nagebootste GPS
+project.manifest = manifest.xml
+base.sourcePath = source;test

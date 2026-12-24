@@ -3,3 +3,5 @@ __pycache__/
 horloge/source/Sleutel.mc
 horloge/bin/
 *.der
+horloge/resources/data/eigen*.json
+tools/eigen-invoer.json

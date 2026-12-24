@@ -19,9 +19,12 @@ class Ronde {
     var pos = null, kwaliteit = 0, posTijd = 0;
     var status = "", mee = 0;
     var voelen = false, kandidaat = null, gemist = false;   // swing zonder vastgelegde slag
+    var opnemen = true;                                    // alleen in de tests uit
     var naarScore = false;                                 // je staat al op de volgende tee
+    hidden var mBeeld = -2, mGetekend = 0;
     hidden var mGevraagd = -1, mLaatsteSwing = 0;
-    hidden var mData = null, mLus = "", mSessie = null;
+    hidden var mData = null, mEigen = null, mLus = "", mSessie = null;
+    hidden var mWind = null, mWindTijd = null;             // [km/u, graden waar hij vandaan komt], tijd van de laatste poging
 
     function initialize() {
         voelen = Storage.getValue("voelen") == true;
@@ -45,7 +48,7 @@ class Ronde {
     }
     // Ook als gewone golfactiviteit bewaren (hartslag en stappen in Garmin Connect)
     function neemOp() {
-        if (mSessie == null) {
+        if (opnemen && mSessie == null) {
             mSessie = ActivityRecording.createSession({:name => "Golf", :sport => ActivityRecording.SPORT_GENERIC});
             mSessie.start();
         }
@@ -66,11 +69,87 @@ class Ronde {
     function kaart() { return data(lus())[nr % 9]; }
     function data(l) {
         if (!l.equals(mLus)) {
-            mData = null;
+            mData = null; mEigen = null;
             mData = Ui.loadResource(l.equals("P") ? Rez.JsonData.lusP : (l.equals("A") ? Rez.JsonData.lusA : Rez.JsonData.lusK));
+            mEigen = Ui.loadResource(l.equals("P") ? Rez.JsonData.eigenP : (l.equals("A") ? Rez.JsonData.eigenA : Rez.JsonData.eigenK));
             mLus = l;
         }
         return mData;
+    }
+    // [aantal rondes, som, plan, hindernissen] van hole i
+    function eigen(i) { data(lusVan(i)); return mEigen[i % 9 + 1]; }
+    function lusVan(i) { return lussen.substring(i / 9, i / 9 + 1); }
+
+    // ---------- richtscore en matchplay tegen je gemiddelde ----------
+    hidden function geleerd(l) { data(l); var g = Storage.getValue("gem" + l); return g != null && g[0] == mEigen[0] ? g : null; }
+    // [aantal, gemiddelde] uit je kaarten, aangevuld met rondes die alleen op het horloge staan
+    function gemiddeld(i) {
+        var e = eigen(i), g = geleerd(lusVan(i)), n = e[0], s = e[1];
+        if (g != null) { n += g[1 + 2 * (i % 9)]; s += g[2 + 2 * (i % 9)]; }
+        return [n, n > 0 ? s.toFloat() / n : 0.0];
+    }
+    function twee(i) { return data(lusVan(i))[i % 9][0] + krijgt(i); }
+    function tegen(i) { var g = gemiddeld(i); return g[0] > 0 ? Math.round(g[1]).toNumber() : twee(i); }
+    function scoreVan(h) { return h[1] >= 0 ? h[1] : h[3].size() + h[0] + h[4]; }
+    function match() {
+        var t = 0;
+        for (var i = 0; i < holes.size(); i++) {
+            if (holes[i][2] == 1) { var v = tegen(i) - scoreVan(holes[i]); t += v > 0 ? 1 : (v < 0 ? -1 : 0); }
+        }
+        return t;
+    }
+    hidden function leerGemiddeld() {
+        for (var k = 0; k < lussen.length(); k++) {
+            var l = lussen.substring(k, k + 1), g = geleerd(l);
+            if (g == null) { g = [mEigen[0]]; for (var j = 0; j < 18; j++) { g.add(0); } }
+            for (var j = 0; j < 9; j++) { var h = holes[k * 9 + j]; if (h[2] == 1) { g[1 + 2 * j] += 1; g[2 + 2 * j] += scoreVan(h); } }
+            Storage.setValue("gem" + l, g);
+        }
+    }
+
+    // ---------- hindernissen, laatste slag en wind ----------
+    hidden function tot(q, x, y) { x -= q[0]; y -= q[1]; return Math.sqrt(x * x + y * y) / 10; }
+    // Hindernissen die nog voor je liggen: [soort, kant, meters tot begin, meters tot eind]
+    function voorJe() {
+        var uit = [], l = eigen(nr)[3], m = kaart()[1];
+        if (!vers()) { return uit; }
+        var q = plek(), d = tot(q, m[0], m[1]);
+        for (var i = 0; i < l.size() && uit.size() < 4; i++) {
+            var h = l[i], eind = tot([h[4], h[5]], m[0], m[1]);
+            if (eind > d - 5) { continue; }                  // daar ben je al voorbij
+            var a = tot(q, h[2], h[3]), b = tot(q, h[4], h[5]);
+            uit.add([h[0], h[1], Math.round(a < b ? a : b).toNumber(), Math.round(a < b ? b : a).toNumber()]);
+        }
+        return uit;
+    }
+    function sindsSlag() {
+        var s = hole()[3];
+        if (s.size() == 0 || !vers()) { return null; }
+        s = s[s.size() - 1];
+        return Math.round(meters([s[1] / 1000000.0d, s[2] / 1000000.0d], pos)).toNumber();
+    }
+    // Weer via je telefoon; er gaat alleen de vaste plek van de golfbaan mee
+    hidden function haalWind() {
+        var t = System.getTimer();
+        if (mWindTijd != null && t - mWindTijd < (mWind == null ? 300000 : 1800000)) { return; }
+        mWindTijd = t;
+        if (!System.getDeviceSettings().phoneConnected) { return; }
+        Comm.makeWebRequest("https://api.open-meteo.com/v1/forecast", {"latitude" => "51.93", "longitude" => "5.42", "current" => "wind_speed_10m,wind_direction_10m"},
+            {:method => Comm.HTTP_REQUEST_METHOD_GET, :responseType => Comm.HTTP_RESPONSE_CONTENT_TYPE_JSON}, method(:naWind));
+    }
+    function naWind(code, d) {
+        mWind = null;
+        if (code == 200 && d instanceof Lang.Dictionary && d["current"] instanceof Lang.Dictionary && d["current"]["wind_speed_10m"] != null && d["current"]["wind_direction_10m"] != null) {
+            mWind = [d["current"]["wind_speed_10m"].toFloat(), d["current"]["wind_direction_10m"].toFloat()];
+        }
+    }
+    function windTekst() {
+        if (mWind == null || !vers()) { return null; }
+        if (mWind[0] < 6) { return "Bijna geen wind"; }
+        var q = plek(), m = kaart()[1], r = Reken.wind(mWind[0], mWind[1], m[0] - q[0], m[1] - q[1]), s = mWind[0] * 0.38, t = "Wind " + Math.round(mWind[0]).toNumber();
+        if (r[0].abs() > s) { t += r[0] > 0 ? " mee" : " tegen"; }
+        if (r[1].abs() > s) { t += r[1] > 0 ? " van L" : " van R"; }
+        return t;
     }
     function ga(stap) {
         bewaar();
@@ -85,9 +164,11 @@ class Ronde {
         if (info.position != null && kwaliteit >= Position.QUALITY_POOR) {
             pos = info.position.toDegrees();
             posTijd = System.getTimer();
-            if (bezig() && vers()) { volgHole(); volgSwing(); }
+            if (bezig() && vers()) { volgHole(); volgSwing(); haalWind(); }
         }
-        Ui.requestUpdate();
+        // alleen hertekenen als je iets anders zou zien: spaart de batterij
+        var d = bezig() ? afstanden() : null, beeld = d == null ? -1 : d[1] * 1000 + (d[0] + d[2]) % 1000;
+        if (beeld != mBeeld || naarScore || gemist || System.getTimer() - mGetekend > 15000) { mBeeld = beeld; mGetekend = System.getTimer(); Ui.requestUpdate(); }
     }
     function vers() { return pos != null && kwaliteit >= Position.QUALITY_USABLE && System.getTimer() - posTijd < 10000; }
 
@@ -181,9 +262,11 @@ class Ronde {
     }
     function advies() {
         var h = kaart(), d = afstanden();
-        if (hole()[3].size() == 0 && h[0] > 3) { return 0; }   // afslag op een par 4 of 5: driver
+        if (hole()[3].size() == 0) { var p = eigen(nr)[2]; if (p.size() > 0) { return p[0]; } }   // afslag: de club van je plan
         var m = d == null ? 150 : d[1], beste = 1, v = 9999;
+        var rustig = m > 170 && hole()[3].size() > 0;          // green buiten bereik: niet harder dan nodig, net als in je plan
         for (var i = 1; i < CLUB_METERS.size(); i++) {
+            if (rustig && clubMeters(i) > 155) { continue; }
             var w = (clubMeters(i) - m).abs();
             if (w < v) { v = w; beste = i; }
         }
@@ -211,7 +294,7 @@ class Ronde {
         hole()[3] = s.slice(0, s.size() - 1); bewaar();
         return true;
     }
-    function score() { var h = hole(); return h[1] >= 0 ? h[1] : h[3].size() + h[0] + h[4]; }
+    function score() { return scoreVan(hole()); }
     function krijgt(i) {
         var n = holes.size(), basis = mee / n, extra = mee % n, l = lussen.substring(i / 9, i / 9 + 1);
         var rang = data(l)[i % 9][2];                      // 1 t/m 9 binnen de lus
@@ -222,7 +305,7 @@ class Ronde {
         return basis + (rang <= extra ? 1 : 0);
     }
     function punten(i) {
-        var h = holes[i], s = h[1] >= 0 ? h[1] : h[3].size() + h[0] + h[4];
+        var s = scoreVan(holes[i]);
         var p = 2 + data(lussen.substring(i / 9, i / 9 + 1))[i % 9][0] + krijgt(i) - s;
         return p > 0 ? p : 0;
     }
@@ -231,8 +314,8 @@ class Ronde {
     function klaar() {
         stopOpname();
         Storage.setValue("ronde", [id, lussen, nr, mee]);
-        leerAfstanden();
-        logboek();
+        if (!geteld()) { leerAfstanden(); leerGemiddeld(); archiveer(); Storage.setValue("geteld", id); }
+        logboek(regels());
         verstuur();
     }
     function vorm() {
@@ -244,14 +327,32 @@ class Ronde {
         }
         return {"horloge" => 1, "id" => id, "lussen" => lussen, "holes" => uit};
     }
-    // Reserve: via de usb-kabel uit te lezen in GARMIN/APPS/LOGS
-    function logboek() {
-        System.println("RONDE;" + id + ";" + lussen);
+    // Een ronde die je heropent of nog eens afrondt, mag maar één keer meetellen in je gemiddelden
+    hidden function geteld() { return Storage.getValue("geteld") == id; }
+
+    // Reserve: via de usb-kabel uit te lezen in GARMIN/APPS/LOGS. Het horloge kapt een logboek af bij ongeveer 5 kB,
+    // daarom één korte regel per hole: posities ten opzichte van 51,93 / 5,42 en tijden ten opzichte van de start.
+    function regels() {
+        var uit = ["RONDE2;" + id + ";" + lussen];
         for (var i = 0; i < holes.size(); i++) {
-            var h = holes[i];
-            System.println("HOLE;" + i + ";" + h[0] + ";" + h[1] + ";" + h[2] + ";" + h[4]);
-            for (var j = 0; j < h[3].size(); j++) { var q = h[3][j]; System.println("SLAG;" + i + ";" + CLUB_ID[q[0]] + ";" + q[1] + ";" + q[2] + ";" + q[3] + ";" + q[4]); }
+            var h = holes[i], t = "H;" + i + ";" + h[0] + ";" + h[1] + ";" + h[2] + ";" + h[4] + ";";
+            if (h[2] == 0 && h[3].size() == 0) { continue; }
+            for (var j = 0; j < h[3].size(); j++) { var q = h[3][j]; t += (j > 0 ? "|" : "") + q[0] + "," + (q[1] - 51930000) + "," + (q[2] - 5420000) + "," + q[3] + "," + (q[4] - id); }
+            uit.add(t);
         }
+        uit.add("EINDE;" + id);
+        return uit;
+    }
+    function logboek(l) { for (var i = 0; i < l.size(); i++) { System.println(l[i]); } }
+    // De laatste drie rondes blijven op het horloge staan, ook na afsluiten
+    hidden function archiveer() {
+        for (var i = 2; i > 0; i--) { var v = Storage.getValue("oud" + (i - 1)); if (v != null) { Storage.setValue("oud" + i, v); } }
+        Storage.setValue("oud0", regels());
+    }
+    function logOud() {
+        var n = 0;
+        for (var i = 2; i >= 0; i--) { var v = Storage.getValue("oud" + i); if (v != null) { logboek(v); n++; } }
+        return n;
     }
     function verstuur() {
         if (SLEUTEL.length() == 0) { status = "Bewaard op horloge"; Ui.requestUpdate(); return; }
@@ -271,6 +372,12 @@ class Ronde {
 }
 
 module Reken {
+    // [mee, naar rechts] van de wind, voor een slag in richting dx, dy (oost, noord)
+    function wind(snel, uit, dx, dy) {
+        var L = Math.sqrt(dx * dx + dy * dy), a = (uit + 180) * Math.PI / 180, x = Math.sin(a) * snel, y = Math.cos(a) * snel;
+        if (L < 1) { return [0.0, 0.0]; }
+        return [(x * dx + y * dy) / L, (x * dy - y * dx) / L];
+    }
     function green(x, y, h) {
         var mx = h[1][0] - x, my = h[1][1] - y, L = Math.sqrt(mx * mx + my * my);
         if (L < 1) { return [0, 0, 0]; }

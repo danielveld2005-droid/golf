@@ -1,0 +1,45 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Willekeurige rondes</title><div id="app"></div><pre id="uit">bezig</pre>
+<script type="module">
+// Speelt honderden willekeurige rondes na en opent daarna elk scherm. ?zaad=1&n=150
+import { puntOp } from "../js/geo.js"; import * as r from "../js/reken.js"; import * as c from "../js/cijfers.js"; import { leeg, neemOver, staat, voegSamen } from "../js/opslag.js";
+import { toonAnalyse } from "../js/analyse.js"; import { toonBoek } from "../js/boek.js"; import { toonNalopen, toonOud, toonRange, toonVerslag } from "../js/extra.js"; import { toonFilm, toonPutt, toonWinter } from "../js/winter.js"; import { toonLessen, toonRegels, toonSnel } from "../js/speel.js"; import { toonAls, toonPlannen, toonPrestaties, toonSeizoen, toonVerloop } from "../js/terugblik.js"; import { toonHulp } from "../js/hulp.js";
+const q = new URLSearchParams(location.search); let z = Number(q.get("zaad") || 1) * 7919; const N = Number(q.get("n") || 150), R = () => ((z = (z * 48271) % 2147483647) / 2147483647), kies = (l) => l[Math.floor(R() * l.length)];
+const baan = await (await fetch("../data/baan.json")).json(), app = document.getElementById("app"), fout = new Map(); let n = 0;
+const ok = (naam, x) => { n++; if (!x) fout.set(naam, (fout.get(naam) || 0) + 1); };
+function ronde(id) {
+  const lussen = kies([["P"], ["A"], ["K"], ["P", "A"], ["A", "K"], ["K", "P"]]), tabel = kies(["heren", "heren", "dames"]), tee = kies(tabel === "dames" ? baan.tees.slice(1) : baan.tees), hcp = kies([null, Math.round(R() * 540) / 10]), holes = {};
+  for (const h of r.holesVan(baan, lussen)) {
+    if (R() < 0.06) continue;
+    const slagen = []; let p = h.lijn[0];
+    if (R() < 0.6) for (let i = Math.floor(R() * 9); i >= 0; i--) { slagen.push({ club: kies(staat.clubs).id, p, n: kies([null, 5]), t: id + i, lie: kies(Object.keys(r.LIGGING)), doel: kies([null, h.midden]), straf: kies([0, 0, 0, 1, 2]), half: R() < 0.1 }); p = puntOp(p, h.midden, R() * 200, (R() - 0.5) * 60); }
+    const putts = kies([null, 0, 1, 2, 3, 6]), streep = R() < 0.05;
+    holes[h.ref] = { slagen, putts, green: kies([null, h.midden, puntOp(h.midden, h.lijn[0], 5)]), vlag: kies([null, h.midden]), score: slagen.length ? kies([null, null, 1 + Math.floor(R() * 14)]) : 1 + Math.floor(R() * 14), streep, klaar: R() < 0.93, ...(R() < 0.1 ? { straf: 1 } : {}) };
+  }
+  return { id, datum: new Date(id).toISOString(), lussen, tee, tabel, hcp, baanhcp: r.baanHcp(baan, hcp ?? 34, lussen, tee, tabel), holes, af: R() < 0.8, gewijzigd: id, ...(hcp == null || R() < 0.2 ? { sd: Math.round(R() * 500) / 10 } : {}), ...(R() < 0.3 ? { snel: true } : {}) };
+}
+function scherm(naam, f) {
+  app.innerHTML = "";
+  try { const stop = f(); const t = app.innerText, h = app.innerHTML; ok(`${naam} leeg`, h.length > 60); for (const w of ["undefined", "NaN", "Infinity", "[object"]) ok(`${naam}: ${w}`, !t.includes(w) && !h.includes(w)); if (typeof stop === "function") stop(); }
+  catch (e) { ok(`${naam}: ${e.message} ${(e.stack || "").split("\n")[1] || ""}`, false); }
+}
+try {
+  for (let k = 0; k < N; k++) {
+    const s = leeg(); Object.assign(s.instellingen, { hcp: Math.round(R() * 540) / 10, tabel: kies(["heren", null]), tee: kies(["geel", "blauw", "rood"]), doelen: kies([undefined, { hcp: 20, punten: 36 }]) }); if (R() < 0.3) s.clubs.forEach((x) => { if (R() < 0.4) x.schatting = null; if (R() < 0.2) x.weg = true; });
+    neemOver(s); const aantal = kies([0, 1, 2, 5, 12, 25]); for (let i = 0; i < aantal; i++) staat.rondes.push(ronde(1.7e12 + Math.floor(R() * 9e10)));
+    const rs = staat.rondes, v = c.verloop(baan, rs);
+    for (const x of rs) {
+      const st = r.rondeStand(baan, x); ok("punten 0 t/m 10", st.rijen.every((y) => y.punten == null || (y.punten >= 0 && y.punten <= 10))); ok("slagen mee kloppen", Object.values(r.handicapSlagen(baan, x.lussen, x.baanhcp)).reduce((a, b) => a + b, 0) === x.baanhcp);
+      const m = c.matchplay(baan, x, rs); ok("matchstand", Math.abs(m.stand) <= m.gespeeld); ok("dagresultaat", c.resultaat(baan, x) == null || Number.isFinite(c.resultaat(baan, x)));
+    }
+    ok("verloop op volgorde", v.every((x, i) => !i || v[i - 1].r.id <= x.r.id)); const w = c.watAls(baan, rs); ok("wat als nooit negatief", !w || w.rijen.every((x) => x.winst >= 0));
+    // samenvoegen: volgorde maakt niet uit en er raakt niets kwijt
+    const a = structuredClone(staat), b = structuredClone(staat); a.rondes = a.rondes.filter(() => R() < 0.7); b.rondes = b.rondes.filter(() => R() < 0.7); const nieuwer = new Set(); for (const x of b.rondes) if (R() < 0.4) { x.gewijzigd += 1000; x.merk = "nieuw"; nieuwer.add(x.id); } const ab = voegSamen(a, b), ba = voegSamen(b, a), alle = new Set([...a.rondes, ...b.rondes].map((x) => x.id)); ok("nieuwste ronde wint", [ab, ba].every((q) => q.rondes.every((x) => !nieuwer.has(x.id) || x.merk === "nieuw"))); ok("samenvoegen compleet", ab.rondes.length === alle.size && JSON.stringify(ab.rondes) === JSON.stringify(ba.rondes));
+    if (k % 3) continue;
+    const x = kies(rs), jaar = 2024;
+    for (const [naam, f] of Object.entries({ analyse: () => toonAnalyse(app, baan), plannen: () => toonPlannen(app, baan), verloop: () => toonVerloop(app, baan), watals: () => toonAls(app, baan), prestaties: () => toonPrestaties(app, baan), seizoen: () => toonSeizoen(app, baan, jaar), boek: () => toonBoek(app, baan, kies(["P6", "A8", "K5", "zz"])), oud: () => toonOud(app, baan), range: () => toonRange(app, baan), putt: () => toonPutt(app), winter: () => toonWinter(app, baan), lessen: () => toonLessen(app), hulp: () => toonHulp(app), regels: () => toonRegels(app, baan) })) scherm(naam, f);
+    if (x) { const refs = r.holesVan(baan, x.lussen).map((h) => h.ref), ref = kies(refs); scherm("verslag", () => toonVerslag(app, baan, x.id)); scherm("nalopen", () => toonNalopen(app, baan, x.id)); scherm("snel", () => toonSnel(app, baan, x.id, ref, () => {})); scherm("regels bij hole", () => toonRegels(app, baan, x.id, ref)); if (Object.values(x.holes).some((h) => h.slagen.length)) scherm("film", () => toonFilm(app, baan, x.id)); }
+  }
+} catch (e) { fout.set("AFGEBROKEN " + e.stack, 1); }
+app.innerHTML = ""; localStorage.removeItem("golf-gegevens");
+document.getElementById("uit").textContent = `${fout.size ? "FOUTEN" : "KLAAR"}: ${n} controles\n${[...fout].map(([k, v]) => `${v}x ${k}`).join("\n")}`;
+</script>

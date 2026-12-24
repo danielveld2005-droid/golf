@@ -43,21 +43,31 @@ export function slagenMee(baan, hole, i) {
   return handicapSlagen(baan, [hole.lus], bh ?? Math.round(i.hcp / 2))[hole.ref];
 }
 const RUSTIG = 155;   // langere clubs vanaf het gras alleen als het anders niet past
+/** Beste club vanaf p: rustig als het kan, langer als je anders te weinig slagen overhoudt. `over` = slagen die je nog hebt tot op de green. */
+export function kiesClub(baan, hole, p, prof, eerste, over) {
+  const met = prof.filter((x) => x.normaal), d = afstand(p, hole.midden);
+  if (!met.length) return null;
+  const langste = Math.max(120, ...met.map((x) => x.normaal)), kortste = [...met].sort((a, b) => a.normaal - b.normaal)[0];
+  if (d < kortste.normaal * 0.85) return null;
+  const grens = eerste ? Infinity : Math.max(RUSTIG, d / Math.max(1, over) + 10);
+  let kan = met.filter((x) => (eerste || x.club.soort !== "driver") && x.normaal <= grens && x.normaal <= d + 25);
+  // op een par 4 of 5 niet korter afslaan dan ijzer 7: dat wint op papier soms een fractie, maar kost je een hele slag
+  if (eerste && hole.par > 3) { const lang = kan.filter((x) => x.normaal >= 145); if (lang.length) kan = lang; }
+  if (!kan.length) kan = [kortste];
+  return vergelijkClubs(baan, hole, p, kan, langste)[0];
+}
 /** Rustig plan voor 2 punten: twee putts, en de rest van de slagen om op de green te komen. */
 export function speelplan(baan, hole, i, prof) {
   const tee = teePunt(hole, i.tee), doel = hole.par + slagenMee(baan, hole, i), naarGreen = doel - 2, met = prof.filter((x) => x.normaal), stappen = [];
   if (!met.length) return null;
-  const langste = Math.max(120, ...met.map((x) => x.normaal)), kortste = [...met].sort((a, b) => a.normaal - b.normaal)[0];
+  const kortste = [...met].sort((a, b) => a.normaal - b.normaal)[0];
   let p = tee;
   while (stappen.length < 9) {
     const d = afstand(p, hole.midden), eerste = !stappen.length;
     if (!eerste && binnen(p, hole.green)) break;
     if (d < kortste.normaal * 0.85) { stappen.push({ club: kortste.club, meters: d, half: true, rest: 0, water: 0, bunker: 0, van: p }); break; }
-    const nodig = d / Math.max(1, naarGreen - stappen.length), grens = eerste ? Infinity : Math.max(RUSTIG, nodig + 10);
-    let kan = met.filter((x) => (eerste || x.club.soort !== "driver") && x.normaal <= grens && x.normaal <= d + 25);
-    if (!kan.length) kan = [kortste];
-    const k = vergelijkClubs(baan, hole, p, kan, langste)[0], klaar = d <= k.meters + 15;
-    stappen.push({ club: k.club, meters: Math.min(k.meters, d), half: false, rest: klaar ? 0 : k.rest, water: k.water, bunker: k.bunker, van: p });
+    const k = kiesClub(baan, hole, p, met, eerste, naarGreen - stappen.length), klaar = d <= k.meters + 15;
+    stappen.push({ club: k.club, meters: Math.min(k.meters, d), half: false, rest: klaar ? 0 : k.rest, water: k.water, bunker: k.bunker, misWater: k.misWater, van: p });
     if (klaar) break;
     p = puntOp(p, k.doel, k.meters);
   }
