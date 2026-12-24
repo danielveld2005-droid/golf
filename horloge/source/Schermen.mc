@@ -210,7 +210,7 @@ class EindView extends Ui.View {
         var t = 0, n = 0;
         for (var i = 0; i < gR.holes.size(); i++) { var h = gR.holes[i]; if (h[2] == 1) { n++; t += h[1] >= 0 ? h[1] : h[3].size() + h[0]; } }
         dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_BLACK); dc.clear();
-        dc.drawText(120, 40, Gfx.FONT_SMALL, n + " holes", MID);
+        dc.drawText(120, 40, Gfx.FONT_SMALL, n + (n == 1 ? " hole" : " holes"), MID);
         dc.drawText(120, 86, Gfx.FONT_NUMBER_HOT, t.toString(), MID);
         dc.drawText(120, 134, Gfx.FONT_XTINY, gR.status, MID);
         dc.setColor(0x555555, Gfx.COLOR_TRANSPARENT); dc.fillRoundedRectangle(24, 154, 92, 46, 8);
@@ -227,7 +227,7 @@ class EindDelegate extends Ui.BehaviorDelegate {
         if (c[0] < 120) { gR.verstuur(); }
         else {
             // alleen wissen als hij is aangekomen, of als er bewust geen sleutel is (dan staat hij in het logboek)
-            if (gR.status.equals("Verstuurd")) { gR.sluit(); }
+            if (gR.status.equals("Verstuurd") || SLEUTEL.length() == 0) { gR.sluit(); }
             System.exit();
         }
         return true;
