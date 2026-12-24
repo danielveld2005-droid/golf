@@ -42,6 +42,7 @@ export function rondeStand(baan, ronde) {
 
 /** Dagresultaat volgens WHS (indicatie): elke hole telt tot maximaal netto dubbel-bogey. Alleen voor 18 volledige holes. */
 export function dagresultaat(baan, ronde) {
+  if (ronde.sd != null) return ronde.sd;      // officieel dagresultaat, overgenomen uit golf.nl
   const s = rondeStand(baan, ronde);
   if (ronde.lussen.length !== 2 || s.gespeeld !== 18) return null;
   const [cr, sr] = baan.rating[combinatie(ronde.lussen)][ronde.tabel][ronde.tee];

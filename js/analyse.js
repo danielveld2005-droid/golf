@@ -18,7 +18,7 @@ function staven(rijen, max) {   // horizontale staven met de waarde erachter
 function trend(rs, baan) {
   const l = rs.map((r) => ({ r, s: rondeStand(baan, r) })).filter((x) => x.s.gespeeld >= 9).reverse().slice(-20);
   if (l.length < 2) return "";
-  const w = 640, h = 180, x = (i) => 30 + (i * (w - 60)) / (l.length - 1), v = l.map((q) => (q.s.punten / q.s.gespeeld) * 18), top = Math.max(40, ...v), y = (p) => h - 24 - (p / top) * (h - 48);
+  const w = innerWidth < 600 ? 350 : 640, h = 180, x = (i) => 30 + (i * (w - 60)) / (l.length - 1), v = l.map((q) => (q.s.punten / q.s.gespeeld) * 18), top = Math.max(40, ...v), y = (p) => h - 24 - (p / top) * (h - 48);
   return `<section class="blok breed"><h2>Punten per ronde</h2><p class="uitleg">Omgerekend naar 18 holes. De stippellijn is 36 punten: precies je handicap.</p>
     <svg class="grafiek trend" viewBox="0 0 ${w} ${h}" role="img" aria-label="Stablefordpunten per ronde"><path class="as" d="M30,${y(0)}H${w - 30}"/><path class="norm" d="M30,${y(36)}H${w - 30}"/><path class="reeks" d="M${v.map((p, i) => `${x(i)},${y(p)}`).join("L")}"/>
     ${l.map((q, i) => `<g><title>${kort(q.r.datum)}: ${m(v[i])} punten per 18 holes</title><circle class="raak" cx="${x(i)}" cy="${y(v[i])}" r="16"/><circle class="punt" cx="${x(i)}" cy="${y(v[i])}" r="5"/></g>`).join("")}

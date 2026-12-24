@@ -1,6 +1,6 @@
 <!DOCTYPE html><meta charset="utf-8"><title>Tests golf</title><pre id="uit">bezig</pre>
 <script type="module">
-import * as g from "../js/geo.js"; import * as r from "../js/reken.js"; import { leeg, voegSamen } from "../js/opslag.js"; import { hindernissen, opLijn } from "../js/boek.js"; import { leesLogboek, naarRonde } from "../js/horloge.js"; import { vergelijkClubs } from "../js/slim.js"; import { verslag, teDoen } from "../js/extra.js"; import { ontleed } from "../js/wind.js"; import { beeld } from "../js/kaart.js";
+import * as g from "../js/geo.js"; import * as r from "../js/reken.js"; import { leeg, voegSamen } from "../js/opslag.js"; import { hindernissen, opLijn } from "../js/boek.js"; import { leesLogboek, naarRonde } from "../js/horloge.js"; import { besteUren, maakPlan } from "../js/winter.js"; import { vergelijkClubs } from "../js/slim.js"; import { verslag, teDoen } from "../js/extra.js"; import { ontleed } from "../js/wind.js"; import { beeld } from "../js/kaart.js";
 const baan = await (await fetch("../data/baan.json")).json(), hcp = await (await fetch("handicap.json")).json(), uit = []; let n = 0;
 const ok = (naam, x) => { n++; if (!x) uit.push("FOUT " + naam); }, bijna = (a, b, d) => Math.abs(a - b) <= d;
 const mis = []; for (const [l, t, tee, a, z, h] of hcp) for (const v of [a, z]) { n++; const b = r.baanHcp(baan, v, [...l], tee, t); if (b !== h) mis.push(`${l} ${t} ${tee} ${v}: ${b}, tabel ${h}`); }
@@ -47,5 +47,8 @@ for (const q of Object.values(baan.holes)) ok("hindernissen " + q.ref, hindernis
   const vs = verslag(baan, rd, [rd, oude]); ok("verslag", vs.s.gespeeld === 1 && vs.top?.id === "putten"); ok("nalopen", teDoen(baan, { lussen: ["P"], holes: { P1: { ...hs, green: null } } }).length === 1 && teDoen(baan, oude).length === 0); }
 ok("straf los", r.slagenOpHole({ ...hs, straf: 2 }) === 7); ok("doel", r.doelStand("putts", 36, 34).gehaald && !r.doelStand("punten", 36, 34).gehaald);
 { const a = leeg(), c = leeg(); a.range = [{ t: 1 }]; c.range = [{ t: 1 }, { t: 2 }]; a.rangeWeg = [2]; ok("range samen", voegSamen(a, c).range.length === 1); }
+{ const u = [], T = [], N = [], W = []; for (let i = 0; i < 24; i++) { u.push(`2027-05-01T${String(i).padStart(2, "0")}:00`); T.push(16); N.push(i < 13 ? 2 : 0); W.push(10); }
+  const b = besteUren({ daily: { time: ["2027-05-01"], sunrise: ["2027-05-01T06:05"], sunset: ["2027-05-01T21:02"] }, hourly: { time: u, temperature_2m: T, precipitation: N, precipitation_probability: N.map((x) => x * 40), wind_speed_10m: W } }, 0); ok("droge middag gekozen", b.length === 1 && b[0].van >= 13 && b[0].van <= 18 && b[0].punten === 100); }
+for (const f of Object.keys(r.DELEN)) { const p = maakPlan(0, 12 * 7 * 864e5, f); ok("winterplan " + f, p.length === 12 && p.every((w) => w.taken.length === 3 && w.taken.flat().every((x) => typeof x === "string"))); }
 document.getElementById("uit").textContent = `${uit.length ? "FOUTEN" : "KLAAR"}: ${n} controles\n${uit.join("\n")}`;
 </script>
