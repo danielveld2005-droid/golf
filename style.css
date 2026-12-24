@@ -49,3 +49,7 @@ input[type=checkbox] { width:22px; height:22px; accent-color:var(--bos); flex:no
 @media (min-width:860px) { .speel { display:grid; grid-template-columns:1fr 400px; gap:22px; align-items:start; } .speel .links { position:sticky; top:10px; } .kaart { height:calc(100vh - 330px); min-height:380px; } .analyse { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start; } .analyse .blok { margin:0; } .breed { grid-column:1/-1; } .kolommen { columns:2; column-gap:14px; } .kolommen .blok { break-inside:avoid; } body[data-pagina=start] #app,body[data-pagina=kaart] #app { max-width:720px; } }
 body[data-pagina=ronde] #tabs { display:none; } body[data-pagina=ronde] { padding-bottom:env(safe-area-inset-bottom); }
 .staaf i.nul { min-width:0; } .grafiek.trend { max-width:820px; }
+.boekrij { display:flex; align-items:center; margin:4px 0; } .boekrij span { width:64px; font-weight:600; } .boekrij a { flex:1; display:grid; place-items:center; min-height:44px; text-decoration:none; }
+.hinder { list-style:none; margin:0 0 10px; padding:0; } .hinder li { display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--lijn); }
+textarea { width:100%; font:inherit; color:inherit; padding:10px; border:1px solid #9aa79d; border-radius:8px; background:var(--vel); } .notitie { background:#fff4c7; border-radius:10px; padding:8px 12px; margin:6px 0; overflow-wrap:anywhere; }
+.k-spoor { fill:#6b3fa0; fill-opacity:.75; } .test { padding:8px 0 0 34px; } .test input { width:64px; } .test small { color:var(--zacht); display:block; }

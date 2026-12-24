@@ -1,2 +1,5 @@
 bron/
 __pycache__/
+horloge/source/Sleutel.mc
+horloge/bin/
+*.der

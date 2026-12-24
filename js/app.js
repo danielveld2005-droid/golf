@@ -2,8 +2,11 @@ import { afstand, greenAfstanden } from "./geo.js";
 import * as gps from "./gps.js";
 import { greenSvg, holeSvg, tikPunt } from "./kaart.js";
 import { bewaar, neemOver, raak, raakInstellingen, ronde, rondes, staat, voegSamen } from "./opslag.js";
-import { alleSlagen, baanHcp, clubAdvies, clubProfielen, handicapSlagen, holesVan, liggingVan, LIGGING, richtpunt, rondeStand, slagDetails, slagenOpHole, stableford, strokeIndex } from "./reken.js";
+import { alleSlagen, baanHcp, clubAdvies, clubProfielen, dagresultaat, handicapSlagen, holesVan, liggingVan, LIGGING, richtpunt, rondeStand, slagDetails, slagenOpHole, stableford, strokeIndex } from "./reken.js";
 import { toonAnalyse } from "./analyse.js";
+import { toonBoek } from "./boek.js";
+import { leesLogboek, naarRonde } from "./horloge.js";
+import { haalWind, windTekst } from "./wind.js";
 import * as sync from "./sync.js";
 
 const app = document.getElementById("app");
@@ -23,7 +26,7 @@ function meld(tekst, knop) {
 const klik = (sel, f) => app.querySelectorAll(sel).forEach((el) => el.addEventListener("click", (e) => f(el, e)));
 const lusNaam = (l) => l.map((x) => baan.lussen[x]).join(" + ");
 const lusTeken = (l) => l.map((x) => `<i class="lus ${x}">${baan.lussen[x][0]}</i>`).join("");
-const autoSync = () => { if (sync.heeftToken() && navigator.onLine) sync.synchroniseer().catch(() => {}); };
+const autoSync = () => { if (sync.heeftToken() && navigator.onLine) sync.synchroniseer(baan).catch(() => {}); };
 
 // ---------- start ----------
 const keuze = { lussen: ["P", "A"] };
@@ -39,7 +42,8 @@ function toonStart() {
       ${i.tabel && keuze.lussen.length && bh == null ? `<p class="fout">Voor tee ${i.tee} heeft de club geen tabel voor ${i.tabel}. Kies een andere tee.</p>` : ""}
       <button class="hoofd" id="begin" ${bh == null ? "disabled" : ""}>${bh == null ? "Kies lus en handicaptabel" : `Start ronde met ${bh} slagen mee`}</button>
     </section>
-    <section class="blok"><h2>Gespeelde rondes</h2>${rondes().length ? `<ul class="rondes">${rondes().map((r) => { const s = rondeStand(baan, r); return `<li><a href="#kaart/${r.id}">${lusTeken(r.lussen)}<span><b>${datum(r.datum)}</b><small>${lusNaam(r.lussen)}, ${s.gespeeld} holes</small></span><strong>${s.punten}<small> pt</small></strong></a></li>`; }).join("")}</ul>` : `<p class="uitleg">Nog geen rondes. Je eerste ronde vult hier vanzelf de lijst.</p>`}</section>`;
+    <section class="blok"><h2>Gespeelde rondes</h2>${rondes().length ? `<ul class="rondes">${rondes().map((r) => { const s = rondeStand(baan, r); return `<li><a href="#kaart/${r.id}">${lusTeken(r.lussen)}<span><b>${datum(r.datum)}</b><small>${lusNaam(r.lussen)}, ${s.gespeeld} holes</small></span><strong>${s.punten}<small> pt</small></strong></a></li>`; }).join("")}</ul>` : `<p class="uitleg">Nog geen rondes. Je eerste ronde vult hier vanzelf de lijst.</p>`}</section>
+    <section class="blok"><h2>Baanboekje</h2><p class="uitleg">Bereid een hole voor: hindernissen, je plan en je eigen notities.</p>${["P", "A", "K"].map((l) => `<div class="boekrij"><span>${baan.lussen[l]}</span>${Array.from({ length: 9 }, (_, n) => `<a href="#boek/${l}${n + 1}"><i class="lus ${l}">${n + 1}</i></a>`).join("")}</div>`).join("")}</section>`;
   klik("[data-lus]", (el) => {
     const l = el.dataset.lus, k = keuze.lussen;
     if (k.includes(l)) k.splice(k.indexOf(l), 1); else { if (k.length === 2) k.pop(); k.push(l); }
@@ -73,7 +77,7 @@ function toonHole(id, ref) {
       <a class="pijl" ${nr ? `href="#ronde/${id}/${holes[nr - 1].ref}"` : 'aria-disabled="true"'} aria-label="Vorige hole">‹</a>
       <div><h1>${baan.lussen[hole.lus]} ${hole.nr}</h1><p>Par ${hole.par}, ${hole.lengte[r.tee]} m, SI ${strokeIndex(hole, r.lussen)}, ${krijgt === 1 ? "1 slag" : krijgt + " slagen"} mee</p></div>
       <a class="pijl" ${nr < holes.length - 1 ? `href="#ronde/${id}/${holes[nr + 1].ref}"` : 'aria-disabled="true"'} aria-label="Volgende hole">›</a></header>
-    <div class="speel"><div class="links"><div id="meters"></div><div id="kaart"></div>
+    <div class="speel"><div class="links"><div id="meters"></div>${staat.notities?.[ref]?.tekst ? `<p class="notitie">${esc(staat.notities[ref].tekst)}</p>` : ""}<div id="kaart"></div>
       <div class="wissel" role="group" aria-label="Tikken op de kaart"><button data-modus="doel" aria-pressed="true">Tik = richtpunt</button><button data-modus="slag" aria-pressed="false">Tik = vergeten slag</button></div></div>
     <div class="rechts"><div id="clubs" class="clubs" role="group" aria-label="Club"></div>
       <button class="hoofd groot" id="slag"></button><div id="slagen"></div>
@@ -99,7 +103,7 @@ function toonHole(id, ref) {
   function tekenLive() {
     const g = op(), los = gps.nu(), a = advies(), p = g?.p || (hs.slagen.length ? hs.slagen.at(-1).p : hole.lijn[0]), d = greenAfstanden(p, hole);
     $("#meters").innerHTML = `<div class="meters"><div><small>voor</small>${m(d.voor)}</div><div class="midden"><small>midden</small>${m(d.midden)}</div><div><small>achter</small>${m(d.achter)}</div></div>
-      <p class="gps">${g ? `GPS op ${m(g.n)} m nauwkeurig` : gps.fout ? esc(gps.fout) : los ? "Je bent niet op de baan. Afstanden vanaf je laatste punt." : "GPS zoeken…"}</p>
+      <p class="gps">${g ? `GPS op ${m(g.n)} m nauwkeurig` : gps.fout ? esc(gps.fout) : los ? "Je bent niet op de baan. Afstanden vanaf je laatste punt." : "GPS zoeken…"}${windTekst(p, huidigDoel(p, club())) ? `<br>${windTekst(p, huidigDoel(p, club()))}` : ""}</p>
       ${a ? `<p class="advies"><b>${esc(a.club.naam)}</b> ${a.gewoonte ? "als afslag" : a.half ? "met een halve swing" : `gaat bij jou ongeveer ${m(a.normaal)} m`}${a.gevaar.length ? `. <span class="let">Let op: ${a.gevaar.join(", ")}</span>` : ""}</p>` : ""}`;
     const k = holeSvg(baan, hole, { slagen: hs.slagen, green: hs.green, vlag: hs.vlag, ik: g?.p, doel: hs.klaar ? null : huidigDoel(p, club()) });
     $("#kaart").innerHTML = k.html;
@@ -169,6 +173,7 @@ function toonHole(id, ref) {
     tekenLive();
   };
   gps.start(tekenLive);
+  haalWind(() => { if (location.hash.startsWith(`#ronde/${id}`) && $("#meters")) tekenLive(); });
   ruimOp = () => gps.stop(tekenLive);
   tekenAlles();
 }
@@ -181,6 +186,7 @@ function toonKaart(id) {
   app.innerHTML = `<header class="kop"><h1>${datum(r.datum)}</h1><p>${lusNaam(r.lussen)}, tee ${r.tee}, ${r.baanhcp} slagen mee</p></header>
     <div class="cijfers"><div><strong>${s.punten}</strong>punten</div><div><strong>${s.slagen ?? "–"}</strong>slagen</div><div><strong>${s.putts}</strong>putts</div><div><strong>${s.gespeeld}</strong>holes</div></div>
     <div class="tabelrol"><table class="score"><thead><tr><th>Hole<th>Par<th>SI<th>Mee<th>Score<th>Putts<th>Punten</tr></thead><tbody>${s.rijen.map((x) => `<tr><th><a href="#ronde/${id}/${x.hole.ref}"><i class="lus ${x.hole.lus}">${x.hole.nr}</i></a><td>${x.hole.par}<td>${strokeIndex(x.hole, r.lussen)}<td>${x.krijgt}<td><b>${x.klaar ? x.score ?? "–" : ""}</b><td>${x.klaar ? x.hs.putts : ""}<td>${x.punten ?? ""}</tr>`).join("")}</tbody></table></div>
+    ${dagresultaat(baan, r) != null ? `<p>Dagresultaat ongeveer <b>${String(dagresultaat(baan, r)).replace(".", ",")}</b>. <span class="uitleg">Lager dan je handicap (${String(r.hcp).replace(".", ",")}) is een goede ronde. golf.nl bepaalt de officiële waarde.</span></p>` : ""}
     <p class="uitleg">Tik op een hole om hem te bekijken of te verbeteren. Je kunt deze scores overnemen in golf.nl.</p>
     <div class="knoppen">${r.af ? `<button id="af">Ronde heropenen</button>` : `<button class="hoofd" id="af">Ronde afronden</button>`}<button class="rood" id="weg">Ronde verwijderen</button></div>`;
   app.querySelector("#af").onclick = () => { r.af = !r.af; raak(r); autoSync(); r.af ? (location.hash = "#start") : toonKaart(id); };
@@ -202,14 +208,14 @@ function toonMeer() {
       <p class="uitleg">Je rondes gaan dan naar een geheime gist in je eigen GitHub-account. Die staat nergens vermeld, maar wie de link heeft kan hem lezen.</p>
       ${sync.heeftToken() ? `<p>${laatst ? `Laatst gelijkgezet: ${new Date(Number(laatst)).toLocaleString("nl-NL")}` : "Sleutel ingesteld."}</p><div class="knoppen"><button class="hoofd" id="sync">Nu synchroniseren</button><button id="tokenweg">Sleutel verwijderen</button></div>`
       : `${sync.schaakToken() ? `<button class="hoofd" id="schaak">Sleutel van de schaaktrainer gebruiken</button>` : ""}<div class="veld"><label for="token">GitHub-sleutel (alleen recht ‘gist’)</label><input id="token" type="password" autocomplete="off"></div><button id="tokenok">Opslaan en synchroniseren</button>`}</section>
-    <section class="blok"><h2>Back-up</h2><div class="knoppen"><button id="uit">Back-up opslaan</button><label class="knop">Back-up inlezen<input id="in" type="file" accept=".json,application/json" hidden></label></div>
-      <p class="uitleg">Inlezen voegt rondes toe en wist niets.</p></section>
+    <section class="blok"><h2>Back-up</h2><div class="knoppen"><button id="uit">Back-up opslaan</button><label class="knop">Back-up inlezen<input id="in" type="file" accept=".json,.txt,application/json,text/plain" hidden></label><button id="csv">Slagen als spreadsheet</button></div>
+      <p class="uitleg">Inlezen voegt rondes toe en wist niets. Het logboek van je horloge kan hier ook in.</p></section>
     <p class="uitleg">Kaart: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap-bijdragers</a>. Scorekaart en handicaptabellen: Golfcentrum De Batouwe.</p></div>`;
   const $ = (s) => app.querySelector(s);
   $("#hcp").onchange = (e) => { const v = Number(e.target.value.replace(",", ".")); if (e.target.value.trim() && v >= -10 && v <= 54) { i.hcp = Math.round(v * 10) / 10; raakInstellingen(); meld("Handicap opgeslagen"); } else { meld("Vul een handicap tot en met 54 in."); toonMeer(); } };
   app.querySelectorAll("[data-n]").forEach((el) => { el.onchange = () => { const v = Number(el.value); staat.clubs[el.dataset.n].schatting = v > 0 && v < 350 ? v : null; raakInstellingen(); meld("Afstand opgeslagen"); }; });
   klik("[data-uit]", (el) => { const c = staat.clubs[el.dataset.uit]; c.weg = !c.weg; raakInstellingen(); toonMeer(); });
-  const doe = async () => { meld("Synchroniseren…"); try { await sync.synchroniseer(); meld("Alles is gelijk"); } catch (e) { meld(`Synchroniseren lukt niet: ${e.message}`); } if (location.hash === "#meer") toonMeer(); };
+  const doe = async () => { meld("Synchroniseren…"); try { const n = await sync.synchroniseer(baan); meld(n ? `Gelijk, met ${n} nieuw van je horloge` : "Alles is gelijk"); } catch (e) { meld(`Synchroniseren lukt niet: ${e.message}`); } if (location.hash === "#meer") toonMeer(); };
   if ($("#sync")) $("#sync").onclick = doe;
   if ($("#tokenweg")) $("#tokenweg").onclick = () => { sync.zetToken(null); toonMeer(); };
   if ($("#schaak")) $("#schaak").onclick = () => { sync.neemSchaakToken(); doe(); };
@@ -218,7 +224,20 @@ function toonMeer() {
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(staat)], { type: "application/json" }));
     a.download = `golf-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
-  $("#in").onchange = async (e) => { try { const b = JSON.parse(await e.target.files[0].text()); if (b?.versie !== 1 || !Array.isArray(b.rondes)) throw 0; neemOver(voegSamen(staat, b)); meld("Back-up ingelezen"); toonMeer(); } catch { meld("Dit is geen back-up van de golfapp."); } };
+  $("#csv").onclick = () => {
+    const cel = (x) => { const s = String(x ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }, getal = (x) => (x == null ? "" : String(Math.round(x)));
+    const rijen = alleSlagen(baan, rondes()).map((s) => [s.datum.slice(0, 10), s.ref, s.i + 1, staat.clubs.find((c) => c.id === s.club)?.naam, LIGGING[s.lie], getal(s.afstand), getal(s.dwars), getal(s.naarGreen), s.straf || 0].map(cel).join(";"));
+    if (!rijen.length) return meld("Je hebt nog geen slagen vastgelegd.");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + ["Datum;Hole;Slag;Club;Ligging;Afstand (m);Naast de lijn (m, + is rechts);Tot de green (m);Straf", ...rijen].join("\r\n")], { type: "text/csv" }));
+    a.download = "golfslagen.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  $("#in").onchange = async (e) => { try {
+    const tekst = await e.target.files[0].text();
+    if (/^RONDE;/m.test(tekst)) {
+      const nieuw = leesLogboek(tekst).map((d) => naarRonde(d, staat, baan)).filter((r) => !staat.rondes.some((x) => x.id === r.id));
+      staat.rondes.push(...nieuw); bewaar(); meld(`${nieuw.length} ${nieuw.length === 1 ? "ronde" : "rondes"} van je horloge toegevoegd`); return;
+    }
+    const b = JSON.parse(tekst); if (b?.versie !== 1 || !Array.isArray(b.rondes)) throw 0; neemOver(voegSamen(staat, b)); meld("Back-up ingelezen"); toonMeer(); } catch { meld("Dit is geen back-up van de golfapp."); } };
 }
 
 function toon() {
@@ -227,7 +246,7 @@ function toon() {
   const [pagina, a, b] = location.hash.slice(1).split("/");
   document.querySelectorAll("#tabs a").forEach((t) => t.toggleAttribute("aria-current", t.dataset.tab === (["analyse", "meer"].includes(pagina) ? pagina : "start")));
   document.body.dataset.pagina = pagina || "start";
-  ({ ronde: () => toonHole(a, b), kaart: () => toonKaart(a), analyse: () => toonAnalyse(app, baan), meer: toonMeer }[pagina] || toonStart)();
+  ({ ronde: () => toonHole(a, b), kaart: () => toonKaart(a), analyse: () => toonAnalyse(app, baan), boek: () => toonBoek(app, baan, a), meer: toonMeer }[pagina] || toonStart)();
   scrollTo(0, 0);
 }
 
@@ -237,6 +256,6 @@ toon();
 if (sync.heeftToken() && navigator.onLine) {
   const open = () => ronde(location.hash.split("/")[1]), voor = open();
   // opnieuw tekenen als er van het andere apparaat iets nieuws kwam, maar niet midden in het invoeren
-  sync.synchroniseer().then(() => { if (/^(#start|#analyse.*|#)?$/.test(location.hash) || open() !== voor) toon(); }).catch(() => {});
+  sync.synchroniseer(baan).then(() => { if (/^(#start|#analyse.*|#)?$/.test(location.hash) || open() !== voor) toon(); }).catch(() => {});
 }
 if ("serviceWorker" in navigator && !location.search.includes("test")) navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then((r) => r.active?.postMessage("vul-aan")).catch(() => {});

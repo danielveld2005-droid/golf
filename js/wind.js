@@ -1,0 +1,25 @@
+// Wind op de baan via Open-Meteo. Er gaat alleen de vaste plek van de golfbaan mee, niets over jou.
+import { xy } from "./geo.js";
+let w = null, bezig = false;
+export async function haalWind(klaar) {
+  if (bezig || (w && Date.now() - w.t < 20 * 60e3) || !navigator.onLine) return;
+  bezig = true;
+  try {
+    const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=51.93&longitude=5.42&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m", { signal: AbortSignal.timeout(8000) });
+    const c = (await r.json()).current;
+    if (Number.isFinite(c?.wind_speed_10m)) { w = { t: Date.now(), snel: c.wind_speed_10m, uit: c.wind_direction_10m, stoot: c.wind_gusts_10m }; klaar?.(); }
+  } catch { /* geen bereik: dan zonder wind */ } finally { bezig = false; }
+}
+/** Wind ten opzichte van je slagrichting. mee > 0 = wind mee, rechts > 0 = duwt je bal naar rechts. */
+export function ontleed(uit, snel, van, naar) {
+  const [dx, dy] = xy(naar, van), L = Math.hypot(dx, dy) || 1, a = ((uit + 180) * Math.PI) / 180, wx = Math.sin(a) * snel, wy = Math.cos(a) * snel;
+  return { mee: (wx * dx + wy * dy) / L, rechts: (wx * dy - wy * dx) / L };
+}
+export function windTekst(van, naar) {
+  if (!w || Date.now() - w.t > 90 * 60e3) return "";
+  if (w.snel < 6) return "Bijna geen wind";
+  const { mee, rechts } = ontleed(w.uit, w.snel, van, naar), d = [];
+  if (Math.abs(mee) > w.snel * 0.38) d.push(mee > 0 ? "mee" : "tegen");
+  if (Math.abs(rechts) > w.snel * 0.38) d.push(rechts > 0 ? "van links" : "van rechts");
+  return `Wind ${Math.round(w.snel)} km/u ${d.join(" en ")}`;
+}

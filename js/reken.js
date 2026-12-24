@@ -40,6 +40,15 @@ export function rondeStand(baan, ronde) {
     slagen: k.some((r) => r.score == null) ? null : k.reduce((s, r) => s + r.score, 0) };
 }
 
+/** Dagresultaat volgens WHS (indicatie): elke hole telt tot maximaal netto dubbel-bogey. Alleen voor 18 volledige holes. */
+export function dagresultaat(baan, ronde) {
+  const s = rondeStand(baan, ronde);
+  if (ronde.lussen.length !== 2 || s.gespeeld !== 18) return null;
+  const [cr, sr] = baan.rating[combinatie(ronde.lussen)][ronde.tabel][ronde.tee];
+  const bruto = s.rijen.reduce((t, r) => { const max = r.hole.par + 2 + r.krijgt; return t + (r.score == null ? max : Math.min(r.score, max)); }, 0);
+  return Math.round(((bruto - cr) * 1130) / sr) / 10;
+}
+
 // ---------- slagen ----------
 export const LIGGING = { tee: "Tee", fairway: "Fairway", rough: "Rough", bunker: "Bunker", water: "Water", green: "Green" };
 
@@ -195,19 +204,19 @@ export function greenStatistiek(baan, rondes) {
 
 // ---------- trainen ----------
 export const OEFENINGEN = {
-  putten: [["Lange putts doseren", "Leg 10 ballen op ongeveer 10 meter. Doel: binnen een meter van de hole. Tel hoeveel er lukken."],
-    ["Rondje van een meter", "Leg 8 ballen in een cirkel van één meter om de hole. Ga door tot je er 6 van de 8 maakt."]],
-  kort: [["Eén landingsplek", "Kies een plek op de green en chip 20 ballen die daar landen. Wissel daarna van club."],
-    ["Op en in", "Speel 9 ballen vanaf verschillende plekken rond de green uit. Tel hoe vaak je in 3 slagen of minder klaar bent."]],
-  lang: [["Bal eerst raken", "Sla 20 ballen met ijzer 8 op halve snelheid. Doel: eerst de bal, dan de mat of het gras."],
+  putten: [["Lange putts doseren", "Leg 10 ballen op ongeveer 10 meter. Doel: binnen een meter van de hole. Tel hoeveel er lukken.", 10],
+    ["Rondje van een meter", "Leg 8 ballen in een cirkel van één meter om de hole. Tel hoeveel je er maakt; 6 van de 8 is een mooi doel.", 8]],
+  kort: [["Eén landingsplek", "Kies een plek op de green en chip er 20 ballen naartoe. Tel hoeveel er binnen een meter van die plek landen.", 20],
+    ["Op en in", "Speel 9 ballen vanaf verschillende plekken rond de green uit. Tel hoe vaak je in 3 slagen of minder klaar bent.", 9]],
+  lang: [["Bal eerst raken", "Sla 20 ballen met ijzer 8 op halve snelheid. Doel: eerst de bal, dan de mat of het gras. Tel de goede.", 20],
     ["Wisselen van club", "Sla nooit twee keer achter elkaar dezelfde club. Kies elke keer een doel, net als in de baan."]],
-  afslag: [["Fairway van 30 meter", "Kies op de drivingrange twee punten met 30 meter ertussen. Sla 14 afslagen en tel hoeveel er tussen vallen."],
+  afslag: [["Fairway van 30 meter", "Kies op de drivingrange twee punten met 30 meter ertussen. Sla 14 afslagen en tel hoeveel er tussen vallen.", 14],
     ["Afslaan op 80%", "Sla 10 afslagen op 80% kracht en 10 op volle kracht. Noteer welke groep beter blijft liggen."]],
   straf: [["Veilige keuze", "Kies in je volgende ronde op elke hole met water de club die er zeker voor blijft of er ruim overheen gaat."],
     ["Vaste afslagclub", "Zoek op de drivingrange de club waarmee 8 van de 10 ballen in het spel blijven. Gebruik die op lastige holes."]],
 };
 export function trainingsplan(v) {
   const top = v.lijst.filter((x) => x.n > 0).slice(0, 2);
-  return top.flatMap((x, i) => OEFENINGEN[x.id].slice(0, i ? 1 : 2).map(([titel, tekst]) => ({ id: `${x.id}:${titel}`, deel: x.naam, titel, tekst })));
+  return top.flatMap((x, i) => OEFENINGEN[x.id].slice(0, i ? 1 : 2).map(([titel, tekst, max]) => ({ max, id: `${x.id}:${titel}`, deel: x.naam, titel, tekst })));
 }
 export { greenAfstanden };

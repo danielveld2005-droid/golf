@@ -1,0 +1,236 @@
+using Toybox.Application as App;
+using Toybox.Attention;
+using Toybox.Graphics as Gfx;
+using Toybox.Position;
+using Toybox.System;
+using Toybox.WatchUi as Ui;
+
+var gR;
+const GEEL = 0xFFAA00, GROEN = 0x005500;
+const MID = Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER;
+
+function tril(n) {
+    if (Attention has :vibrate) {
+        Attention.vibrate(n > 1 ? [new Attention.VibeProfile(75, 150), new Attention.VibeProfile(0, 100), new Attention.VibeProfile(75, 150)] : [new Attention.VibeProfile(75, 200)]);
+    }
+}
+function kleur(l) { return l.equals("P") ? 0x00AA00 : (l.equals("A") ? 0xFF0055 : 0xAA55FF); }
+
+class GolfApp extends App.AppBase {
+    function initialize() { AppBase.initialize(); }
+    function onStart(s) {
+        gR = new Ronde();
+        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:opPositie));
+    }
+    function opPositie(info) { gR.opPositie(info); }
+    function onStop(s) {
+        gR.bewaar(); gR.stopOpname();
+        Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:opPositie));
+    }
+    function getInitialView() {
+        if (gR.bezig()) { gR.neemOp(); return [new HoleView(), new HoleDelegate()]; }
+        var v = new KeuzeView("Eerste lus", ["Peren", "Appel", "Kersen"], 1, -1);
+        return [v, new LusDelegate(v, "")];
+    }
+}
+
+// ---------- kiezen uit een raster ----------
+class KeuzeView extends Ui.View {
+    var titel, items, kol, aan, rijen;
+    function initialize(t, i, k, a) { View.initialize(); titel = t; items = i; kol = k; aan = a; rijen = (i.size() + k - 1) / k; }
+    function vak(i) {
+        var b = 188 / kol, h = 152 / rijen;
+        return [26 + (i % kol) * b, 46 + (i / kol) * h, b - 4, h - 4];
+    }
+    function raak(c) {
+        for (var i = 0; i < items.size(); i++) {
+            var v = vak(i);
+            if (c[0] >= v[0] - 2 && c[0] < v[0] + v[2] + 2 && c[1] >= v[1] - 2 && c[1] < v[1] + v[3] + 2) { return i; }
+        }
+        return -1;
+    }
+    function onUpdate(dc) {
+        dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_BLACK); dc.clear();
+        dc.drawText(120, 28, Gfx.FONT_XTINY, titel, MID);
+        for (var i = 0; i < items.size(); i++) {
+            var v = vak(i);
+            dc.setColor(i == aan ? GEEL : 0x555555, Gfx.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(v[0], v[1], v[2], v[3], 6);
+            dc.setColor(i == aan ? Gfx.COLOR_BLACK : Gfx.COLOR_WHITE, Gfx.COLOR_TRANSPARENT);
+            dc.drawText(v[0] + v[2] / 2, v[1] + v[3] / 2, Gfx.FONT_SMALL, items[i], MID);
+        }
+    }
+}
+class LusDelegate extends Ui.BehaviorDelegate {
+    hidden var v, eerste;
+    function initialize(view, e) { BehaviorDelegate.initialize(); v = view; eerste = e; }
+    function onTap(e) {
+        var i = v.raak(e.getCoordinates());
+        if (i < 0) { return true; }
+        var over = "PAK";
+        if (eerste.length() == 0) {
+            var l = over.substring(i, i + 1), namen = [], n;
+            for (var j = 0; j < 3; j++) { if (j != i) { namen.add(LUS_NAAM[over.substring(j, j + 1)]); } }
+            namen.add("Geen (9 holes)");
+            n = new KeuzeView("Tweede lus", namen, 1, -1);
+            Ui.pushView(n, new LusDelegate(n, l), Ui.SLIDE_LEFT);
+            return true;
+        }
+        var l2 = "";
+        if (i < 2) {
+            var t = 0;
+            for (var j = 0; j < 3; j++) {
+                var x = over.substring(j, j + 1);
+                if (!x.equals(eerste)) { if (t == i) { l2 = x; } t++; }
+            }
+        }
+        gR.begin(eerste + l2);
+        tril(1);
+        Ui.popView(Ui.SLIDE_IMMEDIATE);
+        Ui.switchToView(new HoleView(), new HoleDelegate(), Ui.SLIDE_LEFT);
+        return true;
+    }
+}
+class ClubDelegate extends Ui.BehaviorDelegate {
+    hidden var v;
+    function initialize(view) { BehaviorDelegate.initialize(); v = view; }
+    function onTap(e) {
+        var i = v.raak(e.getCoordinates());
+        if (i >= 0) { gR.club = i; tril(1); Ui.popView(Ui.SLIDE_DOWN); }
+        return true;
+    }
+}
+
+// ---------- hole ----------
+class HoleView extends Ui.View {
+    function initialize() { View.initialize(); }
+    function onUpdate(dc) {
+        var h = gR.kaart(), d = gR.afstanden(), c = gR.gekozen(), n = gR.hole()[3].size();
+        dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_WHITE); dc.clear();
+        dc.setColor(gR.lus().equals("P") ? 0x005500 : (gR.lus().equals("A") ? 0xAA0000 : 0x5500AA), Gfx.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, 0, 240, 42);
+        dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_TRANSPARENT);
+        dc.drawText(120, 24, Gfx.FONT_XTINY, LUS_NAAM[gR.lus()] + " " + gR.holeNr() + "  par " + h[0], MID);
+        dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT);
+        if (d == null) {
+            dc.drawText(120, 84, Gfx.FONT_SMALL, "GPS zoeken...", MID);
+        } else {
+            dc.drawText(120, 82, Gfx.FONT_NUMBER_HOT, d[1].toString(), MID);
+            dc.drawText(32, 82, Gfx.FONT_SMALL, d[0].toString(), MID);
+            dc.drawText(208, 82, Gfx.FONT_SMALL, d[2].toString(), MID);
+        }
+        dc.setColor(0xAAAAAA, Gfx.COLOR_TRANSPARENT); dc.fillRoundedRectangle(20, 122, 200, 40, 8);
+        dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT);
+        dc.drawText(120, 142, Gfx.FONT_SMALL, "Club " + CLUB_NAAM[c] + (CLUB_METERS[c] > 0 ? "  " + CLUB_METERS[c] + " m" : ""), MID);
+        dc.setColor(gR.vers() ? GEEL : 0xAAAAAA, Gfx.COLOR_TRANSPARENT); dc.fillRectangle(0, 168, 240, 72);
+        dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT);
+        dc.drawText(120, 196, Gfx.FONT_MEDIUM, "SLAG " + (n + 1), MID);
+    }
+}
+class HoleDelegate extends Ui.BehaviorDelegate {
+    function initialize() { BehaviorDelegate.initialize(); }
+    hidden function slag() { tril(gR.slag() ? 1 : 2); Ui.requestUpdate(); }
+    hidden function naarScore() { Ui.pushView(new ScoreView(), new ScoreDelegate(), Ui.SLIDE_LEFT); }
+    function onTap(e) {
+        var y = e.getCoordinates()[1];
+        if (y >= 166) { slag(); }
+        else if (y >= 118) { var v = new KeuzeView("Club", CLUB_NAAM, 4, gR.gekozen()); Ui.pushView(v, new ClubDelegate(v), Ui.SLIDE_UP); }
+        else { naarScore(); }
+        return true;
+    }
+    function onKey(e) { if (e.getKey() == Ui.KEY_ENTER) { slag(); return true; } return false; }
+    function onSwipe(e) {
+        var r = e.getDirection();
+        if (r == Ui.SWIPE_LEFT) { naarScore(); }
+        else if (r == Ui.SWIPE_UP) { gR.ga(1); }
+        else if (r == Ui.SWIPE_DOWN) { gR.ga(-1); }
+        else { opties(); }
+        Ui.requestUpdate();
+        return true;
+    }
+    function onMenu() { opties(); return true; }
+    function onBack() { opties(); return true; }    // niet per ongeluk uit je ronde vegen
+    hidden function opties() { var v = new KeuzeView("Ronde", ["Verder", "Wis laatste slag", "Ronde klaar", "Pauze, sluit app"], 1, -1); Ui.pushView(v, new OptieDelegate(v), Ui.SLIDE_RIGHT); }
+}
+class OptieDelegate extends Ui.BehaviorDelegate {
+    hidden var v;
+    function initialize(view) { BehaviorDelegate.initialize(); v = view; }
+    function onTap(e) {
+        var i = v.raak(e.getCoordinates());
+        if (i == 0) { Ui.popView(Ui.SLIDE_LEFT); }
+        else if (i == 1) { tril(gR.wisLaatste() ? 1 : 2); Ui.popView(Ui.SLIDE_LEFT); }
+        else if (i == 2) { gR.klaar(); Ui.popView(Ui.SLIDE_IMMEDIATE); Ui.switchToView(new EindView(), new EindDelegate(), Ui.SLIDE_LEFT); }
+        else if (i == 3) { gR.bewaar(); System.exit(); }
+        return true;
+    }
+}
+
+// ---------- score ----------
+class ScoreView extends Ui.View {
+    function initialize() { View.initialize(); }
+    hidden function regel(dc, y, naam, n) {
+        dc.setColor(0x555555, Gfx.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(18, y, 58, 56, 8); dc.fillRoundedRectangle(164, y, 58, 56, 8);
+        dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_TRANSPARENT);
+        dc.drawText(47, y + 28, Gfx.FONT_MEDIUM, "-", MID); dc.drawText(193, y + 28, Gfx.FONT_MEDIUM, "+", MID);
+        dc.drawText(120, y + 12, Gfx.FONT_XTINY, naam, MID); dc.drawText(120, y + 38, Gfx.FONT_MEDIUM, n.toString(), MID);
+    }
+    function onUpdate(dc) {
+        dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_BLACK); dc.clear();
+        dc.drawText(120, 24, Gfx.FONT_XTINY, LUS_NAAM[gR.lus()] + " " + gR.holeNr(), MID);
+        regel(dc, 44, "Putts", gR.hole()[0]); regel(dc, 106, "Score", gR.score());
+        dc.setColor(GEEL, Gfx.COLOR_TRANSPARENT); dc.fillRectangle(0, 170, 240, 70);
+        dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT); dc.drawText(120, 196, Gfx.FONT_SMALL, "Hole klaar", MID);
+    }
+}
+class ScoreDelegate extends Ui.BehaviorDelegate {
+    function initialize() { BehaviorDelegate.initialize(); }
+    function onTap(e) {
+        var c = e.getCoordinates(), h = gR.hole();
+        if (c[1] >= 168) { klaar(); return true; }
+        var stap = c[0] < 90 ? -1 : (c[0] > 150 ? 1 : 0);
+        if (stap != 0 && c[1] >= 40) {
+            if (c[1] < 103) { if (h[0] + stap >= 0) { h[0] += stap; if (h[1] >= 0) { h[1] += stap; } } }
+            else { var s = gR.score() + stap; if (s >= 1) { h[1] = s == h[3].size() + h[0] ? -1 : s; } }
+            gR.bewaar(); Ui.requestUpdate();
+        }
+        return true;
+    }
+    function onKey(e) { if (e.getKey() == Ui.KEY_ENTER) { klaar(); return true; } return false; }
+    hidden function klaar() {
+        if (gR.score() < 1) { tril(2); return; }
+        gR.hole()[2] = 1; gR.bewaar(); tril(1);
+        Ui.popView(Ui.SLIDE_LEFT);
+        if (!gR.ga(1)) { gR.klaar(); Ui.switchToView(new EindView(), new EindDelegate(), Ui.SLIDE_LEFT); }
+    }
+}
+class EindView extends Ui.View {
+    function initialize() { View.initialize(); }
+    function onUpdate(dc) {
+        var t = 0, n = 0;
+        for (var i = 0; i < gR.holes.size(); i++) { var h = gR.holes[i]; if (h[2] == 1) { n++; t += h[1] >= 0 ? h[1] : h[3].size() + h[0]; } }
+        dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_BLACK); dc.clear();
+        dc.drawText(120, 40, Gfx.FONT_SMALL, n + " holes", MID);
+        dc.drawText(120, 86, Gfx.FONT_NUMBER_HOT, t.toString(), MID);
+        dc.drawText(120, 134, Gfx.FONT_XTINY, gR.status, MID);
+        dc.setColor(0x555555, Gfx.COLOR_TRANSPARENT); dc.fillRoundedRectangle(24, 154, 92, 46, 8);
+        dc.setColor(GEEL, Gfx.COLOR_TRANSPARENT); dc.fillRoundedRectangle(124, 154, 92, 46, 8);
+        dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_TRANSPARENT); dc.drawText(70, 177, Gfx.FONT_XTINY, "Opnieuw", MID);
+        dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT); dc.drawText(170, 177, Gfx.FONT_XTINY, "Sluiten", MID);
+    }
+}
+class EindDelegate extends Ui.BehaviorDelegate {
+    function initialize() { BehaviorDelegate.initialize(); }
+    function onTap(e) {
+        var c = e.getCoordinates();
+        if (c[1] < 150) { return true; }
+        if (c[0] < 120) { gR.verstuur(); }
+        else {
+            // alleen wissen als hij is aangekomen, of als er bewust geen sleutel is (dan staat hij in het logboek)
+            if (gR.status.equals("Verstuurd")) { gR.sluit(); }
+            System.exit();
+        }
+        return true;
+    }
+    function onBack() { return true; }
+}

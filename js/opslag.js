@@ -8,7 +8,7 @@ const TAS = [
   ["p", "Putter", "P", "putter", null],
 ].map(([id, naam, kort, soort, schatting]) => ({ id, naam, kort, soort, schatting }));
 
-export const leeg = () => ({ versie: 1, instellingen: { hcp: 34, tee: "geel", tabel: null, gewijzigd: 0 }, clubs: TAS.map((c) => ({ ...c })), rondes: [], gedaan: {} });
+export const leeg = () => ({ versie: 1, instellingen: { hcp: 34, tee: "geel", tabel: null, gewijzigd: 0 }, clubs: TAS.map((c) => ({ ...c })), rondes: [], gedaan: {}, notities: {}, tests: [] });
 export let staat = leeg();
 try { const s = JSON.parse(localStorage.getItem(SLEUTEL)); if (s?.versie === 1) staat = s; }
 catch (e) { localStorage.setItem(SLEUTEL + "-kapot", localStorage.getItem(SLEUTEL)); }
@@ -19,6 +19,8 @@ export const ronde = (id) => staat.rondes.find((r) => r.id === Number(id) && !r.
 export function raak(r) { r.gewijzigd = Date.now(); bewaar(); }
 export function raakInstellingen() { staat.instellingen.gewijzigd = Date.now(); bewaar(); }
 
+export function raakNotitie(ref, tekst) { (staat.notities ||= {})[ref] = { tekst, t: Date.now() }; bewaar(); }
+
 /** Twee versies samenvoegen: per ronde wint de laatst gewijzigde. Zo raakt er bij synchroniseren niets kwijt. */
 export function voegSamen(a, b) {
   if (!b) return a;
@@ -26,6 +28,9 @@ export function voegSamen(a, b) {
   const per = new Map(b.rondes.map((r) => [r.id, r]));
   for (const r of a.rondes) if (!per.has(r.id) || (r.gewijzigd || 0) >= (per.get(r.id).gewijzigd || 0)) per.set(r.id, r);
   const nieuwst = (a.instellingen.gewijzigd || 0) >= (b.instellingen.gewijzigd || 0) ? a : b;
-  return { versie: 1, instellingen: nieuwst.instellingen, clubs: nieuwst.clubs, rondes: [...per.values()].sort((x, y) => x.id - y.id), gedaan: { ...b.gedaan, ...a.gedaan } };
+  const notities = { ...b.notities };
+  for (const [k, n] of Object.entries(a.notities || {})) if (!notities[k] || n.t >= notities[k].t) notities[k] = n;
+  const tests = [...new Map([...(b.tests || []), ...(a.tests || [])].map((t) => [t.t, t])).values()].sort((x, y) => x.t - y.t);
+  return { versie: 1, notities, tests, instellingen: nieuwst.instellingen, clubs: nieuwst.clubs, rondes: [...per.values()].sort((x, y) => x.id - y.id), gedaan: { ...b.gedaan, ...a.gedaan } };
 }
 export function neemOver(nieuw) { staat = nieuw; bewaar(); }

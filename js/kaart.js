@@ -27,7 +27,7 @@ export function vlakkenSvg(baan, b, [x, y, w, h], hole, zonderGreen) {
   return uit.join("");
 }
 
-export function holeSvg(baan, hole, { slagen = [], green, vlag, ik, doel } = {}) {
+export function holeSvg(baan, hole, { slagen = [], green, vlag, ik, doel, sporen = [] } = {}) {
   const b = beeld(hole.lijn[0], hole.midden), k = kader(b, [...hole.lijn, ...hole.green, ...slagen.map((s) => s.p)], 28);
   const min = k[3] * 0.5; if (k[2] < min) { k[0] -= (min - k[2]) / 2; k[2] = min; }
   const s = k[3] / 100;   // maat voor tekens, onafhankelijk van de lengte van de hole
@@ -36,6 +36,7 @@ export function holeSvg(baan, hole, { slagen = [], green, vlag, ik, doel } = {})
   return { b, html: `<svg class="kaart" viewBox="${k.map(veilig).join(" ")}" role="img" aria-label="Kaart van hole ${hole.ref}" style="--s:${s}">
     <rect class="v-grond" x="${k[0]}" y="${k[1]}" width="${k[2]}" height="${k[3]}"/>${vlakkenSvg(baan, b, k, hole)}
     <path class="k-lijn" d="${pad(b, hole.lijn, false)}"/>
+    ${sporen.map((p) => bol(p, 1, "k-spoor")).join("")}
     ${doel && (ik || slagen.length) ? `<path class="k-doel" d="${pad(b, [ik || slagen.at(-1).p, doel], false)}"/>${bol(doel, 1.6, "k-doelpunt")}` : ""}
     ${baanlijn.length > 1 ? `<path class="k-slag" d="${pad(b, baanlijn, false)}"/>` : ""}
     ${slagen.map((x, i) => bol(x.p, 2.1, "k-bal", i + 1)).join("")}${bol(vlag || hole.midden, 0.9, "k-vlag")}${green ? bol(green, 1.2, "k-opgreen") : ""}

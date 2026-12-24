@@ -1,6 +1,6 @@
 <!DOCTYPE html><meta charset="utf-8"><title>Tests golf</title><pre id="uit">bezig</pre>
 <script type="module">
-import * as g from "../js/geo.js"; import * as r from "../js/reken.js"; import { leeg, voegSamen } from "../js/opslag.js"; import { beeld } from "../js/kaart.js";
+import * as g from "../js/geo.js"; import * as r from "../js/reken.js"; import { leeg, voegSamen } from "../js/opslag.js"; import { hindernissen, opLijn } from "../js/boek.js"; import { leesLogboek, naarRonde } from "../js/horloge.js"; import { ontleed } from "../js/wind.js"; import { beeld } from "../js/kaart.js";
 const baan = await (await fetch("../data/baan.json")).json(), hcp = await (await fetch("handicap.json")).json(), uit = []; let n = 0;
 const ok = (naam, x) => { n++; if (!x) uit.push("FOUT " + naam); }, bijna = (a, b, d) => Math.abs(a - b) <= d;
 const mis = []; for (const [l, t, tee, a, z, h] of hcp) for (const v of [a, z]) { n++; const b = r.baanHcp(baan, v, [...l], tee, t); if (b !== h) mis.push(`${l} ${t} ${tee} ${v}: ${b}, tabel ${h}`); }
@@ -32,5 +32,13 @@ const rd = { id: 1, datum: "2026-12-01", lussen: ["P"], baanhcp: 19, holes: { P1
 ok("stand", r.rondeStand(baan, rd).gespeeld === 1); ok("training", r.trainingsplan(r.verlies(baan, [rd], prof)).length > 0); ok("holes", r.holeStatistiek(baan, [rd]).find((x) => x.hole.ref === "P1").valkuil.includes("putts"));
 const A = leeg(), B = leeg(); A.rondes = [{ id: 1, gewijzigd: 5, x: "a" }]; B.rondes = [{ id: 1, gewijzigd: 9, x: "b" }, { id: 2, gewijzigd: 1 }];
 ok("samenvoegen", voegSamen(A, B).rondes.length === 2 && voegSamen(A, B).rondes[0].x === "b" && voegSamen(B, A).rondes[0].x === "b");
+{ const w = ontleed(0, 20, o, noord), x = ontleed(270, 20, o, noord); ok("noordenwind is tegen", bijna(w.mee, -20, .1)); ok("westenwind duwt naar rechts", bijna(x.rechts, 20, .1) && bijna(x.mee, 0, .1)); }
+{ const st = leeg(), P = h.lijn[0].map((v) => Math.round(v * 1e6)), log = `RONDE;1798148000;PA\nHOLE;0;2;-1;1\nSLAG;0;d;${P[0]};${P[1]};4;1798148010\nHOLE;1;0;-1;0\n`, x = naarRonde(leesLogboek(log)[0], st, baan);
+  ok("horloge inlezen", x.id === 1798148000000 && r.slagenOpHole(x.holes.P1) === 3 && x.holes.P1.slagen[0].lie === "tee" && !x.holes.P2 && g.afstand(x.holes.P1.slagen[0].p, h.lijn[0]) < 1); let f = 0; try { naarRonde({ horloge: 1, lussen: "X" }, st, baan); } catch { f = 1; } ok("onzin geweigerd", f); }
+{ const st = { id: 1, lussen: ["P", "A"], tee: "geel", tabel: "heren", baanhcp: 36, holes: Object.fromEntries(r.holesVan(baan, ["P", "A"]).map((q) => [q.ref, { slagen: [], putts: 0, score: q.par + 2, klaar: true }])) };
+  ok("dagresultaat", r.dagresultaat(baan, st) === Math.round((107 - 70.1) * 113 / 124 * 10) / 10); st.holes.P1.score = 15; ok("maximum per hole", r.dagresultaat(baan, st) === Math.round((109 - 70.1) * 113 / 124 * 10) / 10); st.holes.P2.klaar = false; ok("alleen 18 holes", r.dagresultaat(baan, st) === null); }
+for (const q of Object.values(baan.holes)) ok("hindernissen " + q.ref, hindernissen(baan, q, g.teePunt(q, "geel")).every((x) => x.van >= 30 && x.tot <= q.lengte.geel + 45));
+{ const x = opLijn(g.puntOp(h.lijn[0], h.lijn[1], 60, 8), h.lijn); ok("opLijn", bijna(x.langs, 60, .5) && bijna(x.dwars, 8, .5)); }
+{ const a = leeg(), c = leeg(); a.notities.P1 = { tekst: "a", t: 1 }; c.notities.P1 = { tekst: "c", t: 2 }; a.tests = [{ id: "x", n: 1, t: 1 }]; c.tests = [{ id: "x", n: 2, t: 2 }]; delete c.gedaan; const s = voegSamen(a, c); ok("notities en tests samen", s.notities.P1.tekst === "c" && s.tests.length === 2); }
 document.getElementById("uit").textContent = `${uit.length ? "FOUTEN" : "KLAAR"}: ${n} controles\n${uit.join("\n")}`;
 </script>
