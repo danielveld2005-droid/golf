@@ -1,7 +1,7 @@
 import { afstand, greenAfstanden } from "./geo.js";
 import * as gps from "./gps.js";
 import { greenSvg, holeSvg, tikPunt } from "./kaart.js";
-import { bewaar, neemOver, raak, raakInstellingen, ronde, rondes, staat, voegSamen, zetOefening } from "./opslag.js";
+import { bewaar, neemOver, oefening, raak, raakInstellingen, ronde, rondes, staat, voegSamen, zetOefening } from "./opslag.js";
 import { alleSlagen, baanHcp, clubAdvies, clubProfielen, handicapSlagen, holesVan, liggingVan, LIGGING, richtpunt, rondeStand, slagDetails, slagenOpHole, stableford, strokeIndex } from "./reken.js";
 import { toonAnalyse } from "./analyse.js";
 import { toonBoek } from "./boek.js";
@@ -14,7 +14,8 @@ import { kiesClub, matchplay, matchTekst, resultaat } from "./cijfers.js";
 import { lesBlok, richtBlok, toonLessen, toonRegels, toonSnel } from "./speel.js";
 import { toonAls, toonPlannen, toonPrestaties, toonSeizoen, toonVerloop } from "./terugblik.js";
 import { haalWind, speeltAls, windTekst } from "./wind.js";
-import { toonMat } from "./puttmat.js";
+import { rondeWakker, schermAan, tril, volgPlek, volgVersie, zetRondeWakker } from "./gemak.js";
+import { matBezig, toonMat, vandaagDoen } from "./puttmat.js";
 import { koppelVorm, PADEN, schatPad, STARTS, VORMEN, vormKnoppen, vormLijsten } from "./vorm.js";
 import * as sync from "./sync.js";
 
@@ -41,8 +42,22 @@ document.addEventListener("click", (e) => { if (e.target.closest?.("[data-zon]")
 const autoSync = () => { if (sync.heeftToken() && navigator.onLine) sync.synchroniseer(baan).catch(() => {}); };
 
 // ---------- start ----------
-const keuze = { lussen: ["P", "A"], mede: null };
+const keuze = { lussen: null, mede: null };
+const rondeLijst = (l) => `<ul class="rondes">${l.map((r) => { const s = rondeStand(baan, r); return `<li><a href="#kaart/${r.id}">${lusTeken(r.lussen)}<span><b>${datum(r.datum)}</b><small>${lusNaam(r.lussen)}, ${s.gespeeld} holes</small></span><strong>${s.punten}<small> pt</small></strong></a></li>`; }).join("")}</ul>`;
+function toonRondes() {
+  const l = rondes(), jaren = [...new Set(l.map((r) => r.datum.slice(0, 4)))];
+  app.innerHTML = `<header class="kop"><h1>Alle rondes</h1><p>${l.length} ${l.length === 1 ? "ronde" : "rondes"}</p></header>${jaren.map((j) => `<section class="blok"><h2>${j}</h2>${rondeLijst(l.filter((r) => r.datum.startsWith(j)))}</section>`).join("")}<a class="knop" href="#oud">Oude kaart invoeren</a>`;
+}
+function toonOefenen() {
+  const dag = new Date().toDateString(), gedaan = (x) => (staat.tests || []).some((t) => t.id === "mat:" + x.id && new Date(t.t).toDateString() === dag), doen = vandaagDoen(), w = staat.instellingen.winter;
+  const kaart = (href, naam, tekst) => `<li><a href="#${href}"><b>${naam}</b><small>${tekst}</small></a></li>`, ballen = (staat.range || []).filter((x) => new Date(x.t).toDateString() === dag).length;
+  app.innerHTML = `<header class="kop"><h1>Oefenen</h1></header>
+    <section class="blok"><h2>Thuis</h2><ul class="oefenlijst">${kaart("puttmat", "Puttmatje", `Vandaag: ${doen.map((x) => x.naam + (gedaan(x) ? " ✓" : "")).join(", ")}`)}${kaart("puttspel", "Puttspel", "Spelletjes voor langere putts")}${kaart("winter", "Winterplan", w ? `Loopt tot ${new Date(w.eind).toLocaleDateString("nl-NL", { day: "numeric", month: "long" })}` : "Elke week drie korte trainingen")}</ul></section>
+    <section class="blok"><h2>Op de club</h2><ul class="oefenlijst">${kaart("range", "Drivingrange", ballen ? `Vandaag ${ballen} ${ballen === 1 ? "bal" : "ballen"}` : "Afstand, vorm en clubpad per club")}${kaart("wedges", "Halve swings", "Hoe ver je wedges komen")}${kaart("lessen", "Lesnotities", "Wat je leraar zei")}</ul></section>`;
+}
 function toonStart() {
+  // zelfde lussen als je vorige ronde
+  keuze.lussen ||= [...(rondes()[0]?.lussen || ["P", "A"])];
   const i = staat.instellingen, bezig = rondes().find((r) => !r.af), bh = i.tabel && keuze.lussen.length ? baanHcp(baan, i.hcp, keuze.lussen, i.tee, i.tabel) : null;
   app.innerHTML = `<header class="kop"><h1>De Batouwe</h1><p>Handicap ${String(i.hcp).replace(".", ",")}</p></header>
     ${bezig ? `<a class="verder" href="#ronde/${bezig.id}"><b>Verder met je ronde</b><span>${lusNaam(bezig.lussen)}, ${rondeStand(baan, bezig).gespeeld} holes gespeeld</span></a>` : ""}
@@ -56,8 +71,8 @@ function toonStart() {
       <details class="medekeuze" ${keuze.mede ? "open" : ""}><summary>Medespelers bijhouden</summary>${[0, 1, 2].map((n) => { const x = keuze.mede?.[n] || i.mede?.[n] || {}; return `<div class="speler"><input data-mn="${n}" aria-label="Naam speler ${n + 1}" placeholder="Naam" maxlength="20" value="${esc(keuze.mede ? x.naam : "")}"><input data-mh="${n}" inputmode="decimal" aria-label="Handicap speler ${n + 1}" placeholder="Hcp" value="${keuze.mede && x.hcp != null ? String(x.hcp).replace(".", ",") : ""}"><select data-mt="${n}" aria-label="Tabel speler ${n + 1}">${["heren", "dames"].map((t) => `<option ${t === (x.tabel || "heren") ? "selected" : ""}>${t}</option>`).join("")}</select></div>`; }).join("")}${i.mede?.length ? `<button id="vorigemede">Zelfde als vorige keer: ${esc(i.mede.map((x) => x.naam).join(", "))}</button>` : ""}<p class="uitleg">Hun namen en scores staan bij je ronde, ook als je synchroniseert.</p></details>
       <button class="hoofd" id="begin" ${bh == null ? "disabled" : ""}>${bh == null ? "Kies lus en handicaptabel" : `Start ronde met ${bh} slagen mee`}</button>
     </section>
-    <section class="blok"><h2>Gespeelde rondes</h2>${rondes().length ? `<ul class="rondes">${rondes().map((r) => { const s = rondeStand(baan, r); return `<li><a href="#kaart/${r.id}">${lusTeken(r.lussen)}<span><b>${datum(r.datum)}</b><small>${lusNaam(r.lussen)}, ${s.gespeeld} holes</small></span><strong>${s.punten}<small> pt</small></strong></a></li>`; }).join("")}</ul>` : `<p class="uitleg">Nog geen rondes. Je eerste ronde vult hier vanzelf de lijst.</p>`}<div class="knoppen"><a class="knop" href="#oud">Oude kaart invoeren</a><a class="knop" href="#range">Drivingrange</a></div></section>
-    <section class="blok"><h2>Voorbereiden</h2><div class="knoppen"><a class="knop" href="#vooraf/${keuze.lussen.join("")}">Voor je ronde</a><button id="oefen">Oefenronde</button><a class="knop" href="#wedges">Halve swings</a><a class="knop" href="#plannen">Moeilijkste holes</a><a class="knop" href="#regels">Regelhulp</a><a class="knop" href="#lessen">Lesnotities</a><a class="knop" href="#weer">Speelweer</a><a class="knop" href="#winter">Winterplan</a><a class="knop" href="#puttmat">Puttmatje</a><a class="knop" href="#puttspel">Puttspel</a></div></section>
+    <section class="blok"><h2>Gespeelde rondes</h2>${rondes().length ? `${rondeLijst(rondes().slice(0, 3))}` : `<p class="uitleg">Nog geen rondes. Je eerste ronde vult hier vanzelf de lijst.</p>`}<div class="knoppen">${rondes().length > 3 ? `<a class="knop" href="#rondes">Alle ${rondes().length} rondes</a>` : ""}<a class="knop" href="#oud">Oude kaart invoeren</a></div></section>
+    <section class="blok"><h2>Voorbereiden</h2><div class="knoppen"><a class="knop" href="#vooraf/${keuze.lussen.join("")}">Voor je ronde</a><button id="oefen">Oefenronde</button><a class="knop" href="#plannen">Moeilijkste holes</a><a class="knop" href="#regels">Regelhulp</a><a class="knop" href="#weer">Speelweer</a></div></section>
     <section class="blok"><h2>Baanboekje</h2><p class="uitleg">Bereid een hole voor: hindernissen, je plan en je eigen notities.</p>${["P", "A", "K"].map((l) => `<div class="boekrij"><span>${baan.lussen[l]}</span>${Array.from({ length: 9 }, (_, n) => `<a href="#boek/${l}${n + 1}"><i class="lus ${l}">${n + 1}</i></a>`).join("")}</div>`).join("")}</section>`;
   klik("[data-lus]", (el) => {
     const l = el.dataset.lus, k = keuze.lussen;
@@ -78,7 +93,7 @@ function toonStart() {
     leesMede(); const mede = keuze.mede ? maakSpelers(baan, keuze.mede, keuze.lussen, i.tee) : [];
     if (mede.length) { i.mede = mede.map(({ naam, hcp, tabel }) => ({ naam, hcp, tabel })); raakInstellingen(); } keuze.mede = null;
     const r = { id: Date.now(), datum: new Date().toISOString(), lussen: [...keuze.lussen], tee: i.tee, tabel: i.tabel, hcp: i.hcp, baanhcp: bh, holes: {}, af: false, ...(i.snel ? { snel: true } : {}), ...(mede.length ? { mede } : {}) };
-    staat.rondes.push(r); raak(r);
+    staat.rondes.push(r); raak(r); keuze.lussen = null;
     navigator.storage?.persist?.();
     location.hash = `#ronde/${r.id}/${r.lussen[0]}1`;
   };
@@ -163,7 +178,7 @@ function toonHole(id, ref) {
     const c = club(), eerste = !hs.slagen.length, s = { club: c, p, n, t: Date.now(), lie: liggingVan(baan, hole, p, eerste), doel: huidigDoel(p, c), straf: 0, half: false }, raad = n != null ? advies() : null;
     if (raad?.swing && raad.swing !== "vol" && raad.club.id === c) s.half = raad.swing;
     if (n == null) s.kaart = true;
-    hs.slagen.push(s); raak(r);
+    hs.slagen.push(s); raak(r); tril();
     if (r.oefen) r.oefenBal = nepSlag(baan, hole, p, s.doel, (s.half && raad ? raad.normaal : profielen.find((x) => x.club.id === c)?.normaal) || 180);
     gekozen = null; doel = null;
     tekenAlles();
@@ -262,7 +277,7 @@ function toonMeer() {
       <p class="uitleg">Je rondes gaan dan naar een geheime gist in je eigen GitHub-account. Die staat nergens vermeld, maar wie de link heeft kan hem lezen.</p>
       ${sync.heeftToken() ? `<p>${laatst ? `Laatst gelijkgezet: ${new Date(Number(laatst)).toLocaleString("nl-NL")}` : "Sleutel ingesteld."}</p><div class="knoppen"><button class="hoofd" id="sync">Nu synchroniseren</button><button id="tokenweg">Sleutel verwijderen</button></div>`
       : `${sync.schaakToken() ? `<button class="hoofd" id="schaak">Sleutel van de schaaktrainer gebruiken</button>` : ""}<div class="veld"><label for="token">GitHub-sleutel (alleen recht ‘gist’)</label><input id="token" type="password" autocomplete="off"></div><button id="tokenok">Opslaan en synchroniseren</button>`}</section>
-    <section class="blok"><h2>Scherm</h2><button data-zon>Zonstand aan of uit</button><p class="uitleg">Meer contrast en grotere letters, voor buiten in de zon.</p></section>
+    <section class="blok"><h2>Scherm</h2><button data-zon>Zonstand aan of uit</button><p class="uitleg">Meer contrast en grotere letters, voor buiten in de zon.</p>${navigator.wakeLock ? `<label class="vink"><input type="checkbox" id="wakker" ${rondeWakker() ? "checked" : ""}> Scherm aan houden tijdens een ronde</label><p class="uitleg">Kost extra batterij. Op het puttmatje en de drivingrange blijft je scherm altijd aan.</p>` : ""}</section>
     <section class="blok"><h2>Hulp</h2><a class="knop" href="#hulp">Handleiding</a></section>
     <section class="blok"><h2>Back-up</h2><div class="knoppen"><button id="uit">Back-up opslaan</button><label class="knop">Back-up inlezen<input id="in" type="file" multiple hidden></label><button id="csv">Slagen als spreadsheet</button></div>
       <p class="uitleg">Inlezen voegt rondes toe en wist niets. Het logboek van je horloge kan hier ook in: kies GOLF.TXT en, als die er is, ook GOLF.BAK tegelijk.</p></section>
@@ -270,6 +285,7 @@ function toonMeer() {
   const $ = (s) => app.querySelector(s);
   $("#hcp").onchange = (e) => { const v = Number(e.target.value.replace(",", ".")); if (e.target.value.trim() && v >= -10 && v <= 54) { i.hcp = Math.round(v * 10) / 10; raakInstellingen(); meld("Handicap opgeslagen"); } else { meld("Vul een handicap tot en met 54 in."); toonMeer(); } };
   app.querySelectorAll("[data-n]").forEach((el) => { el.onchange = () => { const v = Number(el.value); staat.clubs[el.dataset.n].schatting = v > 0 && v < 350 ? v : null; raakInstellingen(); meld("Afstand opgeslagen"); }; });
+  if ($("#wakker")) $("#wakker").onchange = (e) => { zetRondeWakker(e.target.checked); meld("Opgeslagen"); };
   klik("[data-hand]", (el) => { i.hand = el.dataset.hand; raakInstellingen(); toonMeer(); meld("Opgeslagen"); });
   klik("[data-uit]", (el) => { const c = staat.clubs[el.dataset.uit]; c.weg = !c.weg; raakInstellingen(); toonMeer(); });
   const doe = async () => { meld("Synchroniseren…"); try { const n = await sync.synchroniseer(baan); meld(n ? `Gelijk, met ${n} nieuw van je horloge` : "Alles is gelijk"); } catch (e) { meld(`Synchroniseren lukt niet: ${e.message}`); } if (location.hash === "#meer") toonMeer(); };
@@ -298,25 +314,33 @@ function toonMeer() {
     const b = JSON.parse(tekst); if (b?.versie !== 1 || !Array.isArray(b.rondes)) throw 0; neemOver(voegSamen(staat, b)); meld("Back-up ingelezen"); toonMeer(); } catch { meld("Dit is geen back-up van de golfapp."); } };
 }
 
-function toon() {
+const OEFENPAGINAS = ["oefenen", "puttmat", "puttspel", "range", "wedges", "winter", "lessen"];
+function toon(y = 0) {
   ruimOp(); ruimOp = () => {};
   if (location.hash.startsWith("#ronde")) document.getElementById("melding").className = "";
   const [pagina, a, b] = location.hash.slice(1).split("/");
-  document.querySelectorAll("#tabs a").forEach((t) => t.toggleAttribute("aria-current", t.dataset.tab === (["analyse", "meer"].includes(pagina) ? pagina : ["verloop", "watals", "prestaties", "seizoen"].includes(pagina) ? "analyse" : "start")));
+  document.querySelectorAll("#tabs a").forEach((t) => t.toggleAttribute("aria-current", t.dataset.tab === (["analyse", "meer"].includes(pagina) ? pagina : ["verloop", "watals", "prestaties", "seizoen"].includes(pagina) ? "analyse" : OEFENPAGINAS.includes(pagina) ? "oefenen" : "start")));
   document.body.dataset.pagina = pagina || "start";
-  ({ ronde: () => toonHole(a, b), kaart: () => toonKaart(a), analyse: () => toonAnalyse(app, baan), boek: () => toonBoek(app, baan, a), nalopen: () => toonNalopen(app, baan, a), verslag: () => toonVerslag(app, baan, a), oud: () => toonOud(app, baan), range: () => toonRange(app, baan), plannen: () => toonPlannen(app, baan), verloop: () => toonVerloop(app, baan), watals: () => toonAls(app, baan), prestaties: () => toonPrestaties(app, baan), seizoen: () => toonSeizoen(app, baan, a), regels: () => toonRegels(app, baan, a, b), lessen: () => toonLessen(app), hulp: () => toonHulp(app), wedges: () => toonWedges(app, baan), vooraf: () => toonVooraf(app, baan, a), overnemen: () => toonOvernemen(app, baan, a), winter: () => toonWinter(app, baan), puttspel: () => toonPutt(app), puttmat: () => toonMat(app), weer: () => toonWeer(app), film: () => { ruimOp = toonFilm(app, baan, a) || ruimOp; }, meer: toonMeer }[pagina] || toonStart)();
-  scrollTo(0, 0);
+  ({ ronde: () => toonHole(a, b), kaart: () => toonKaart(a), analyse: () => toonAnalyse(app, baan), boek: () => toonBoek(app, baan, a), nalopen: () => toonNalopen(app, baan, a), verslag: () => toonVerslag(app, baan, a), oud: () => toonOud(app, baan), range: () => toonRange(app, baan), plannen: () => toonPlannen(app, baan), verloop: () => toonVerloop(app, baan), watals: () => toonAls(app, baan), prestaties: () => toonPrestaties(app, baan), seizoen: () => toonSeizoen(app, baan, a), regels: () => toonRegels(app, baan, a, b), lessen: () => toonLessen(app), hulp: () => toonHulp(app), wedges: () => toonWedges(app, baan), vooraf: () => toonVooraf(app, baan, a), overnemen: () => toonOvernemen(app, baan, a), winter: () => toonWinter(app, baan), puttspel: () => toonPutt(app), puttmat: () => toonMat(app), weer: () => toonWeer(app), film: () => { ruimOp = toonFilm(app, baan, a) || ruimOp; }, oefenen: toonOefenen, rondes: toonRondes, meer: toonMeer }[pagina] || toonStart)();
+  scrollTo(0, y); schermAan(location.hash.slice(1).split("/")[0]); probeerVersie();
 }
 
 baan = await (await fetch("data/baan.json")).json();
-addEventListener("hashchange", toon);
+// verversen mag alleen als je nergens mee bezig bent: geen ronde, geen lopende oefening, niets half ingevuld
+let geoefend = null, probeerVersie = () => {};
+const rustig = () => /^(#(start|oefenen|rondes|analyse|puttmat)?)?$/.test(location.hash) && !matBezig() && !(oefening && !oefening.af && !oefening.weg) && !keuze.mede && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
+volgPlek(toon);
 toon();
+probeerVersie = volgVersie(rustig, () => meld("Er is een nieuwe versie. Die komt zodra je klaar bent."));
+// oefenscores gaan mee zodra je even niets invoert of het oefenscherm verlaat
+const stuurOefening = () => { if (geoefend == null) return; clearTimeout(geoefend); geoefend = null; autoSync(); };
+addEventListener("golf-geoefend", () => { clearTimeout(geoefend); geoefend = setTimeout(stuurOefening, 15000); });
+addEventListener("hashchange", stuurOefening);
 if (sync.heeftToken() && navigator.onLine) {
   const open = () => ronde(location.hash.split("/")[1]), voor = open();
   // opnieuw tekenen als er van het andere apparaat iets nieuws kwam, maar niet midden in het invoeren
-  sync.synchroniseer(baan).then(() => { if (/^(#start|#analyse.*|#)?$/.test(location.hash) || open() !== voor) toon(); }).catch(() => {});
+  sync.synchroniseer(baan).then(() => { if (/^(#start|#rondes|#oefenen|#analyse.*|#)?$/.test(location.hash) || open() !== voor) toon(scrollY); }).catch(() => {});
 }
 addEventListener("online", autoSync);
 addEventListener("golf-vol", () => meld("Je toestel is vol: je laatste invoer is niet bewaard. Maak ruimte vrij of maak een back-up."));
-if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener("controllerchange", () => { if (!location.hash.startsWith("#ronde")) meld("Er is een nieuwe versie", ["Vernieuwen", () => location.reload()]); });
 if ("serviceWorker" in navigator && !location.search.includes("test")) navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then((r) => r.active?.postMessage("vul-aan")).catch(() => {});

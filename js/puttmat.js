@@ -1,5 +1,6 @@
 // Oefeningen voor een puttmatje van 2 meter. Na elke bal tik je Raak of Mis; de score bewaart zichzelf.
-import { bewaar, staat } from "./opslag.js";
+import { tril } from "./gemak.js";
+import { bewaarOefening, staat } from "./opslag.js";
 
 const m = Math.round, datum = (t) => new Date(t).toLocaleDateString("nl-NL", { day: "numeric", month: "short" });
 const vul = (n, x) => Array.from({ length: n }, () => x);
@@ -37,6 +38,8 @@ export function raakPer(tests) {
   return { keer: l.length, per: l.length ? [50, 100, 150, 180].map((d) => ({ d, pct: m((l.reduce((s, t) => s + (t.per[d] || 0), 0) / (l.length * 5)) * 100) })) : [] };
 }
 
+export const matBezig = () => !!bezig && !bezig.score && bezig.uit.length > 0;
+const vanDaag = (id) => lijst(id).some((t) => new Date(t.t).toDateString() === new Date().toDateString());
 let bezig = null;                                     // { id, uit } van de oefening die loopt
 export function toonMat(app) {
   const o = bezig && vind(bezig.id);
@@ -55,22 +58,24 @@ export function toonMat(app) {
   app.querySelectorAll("[data-oef]").forEach((el) => { el.onclick = () => { bezig = { id: el.dataset.oef, uit: [] }; toonMat(app); scrollTo(0, 0); }; });
 }
 function toonOefening(app, o) {
+  const doen = vandaagDoen(), over = doen.filter((x) => !vanDaag(x.id)), volgend = doen.includes(o) ? over[0] : null;
   const { uit } = bezig, s = stand(o, uit), vorig = bezig.score ? lijst(o.id).filter((t) => t.t !== bezig.score.t) : lijst(o.id), best = vorig.length ? Math.max(...vorig.map((t) => t.n)) : null;
   app.innerHTML = `<header class="kop"><h1>${o.naam}</h1><p>${o.tekst}</p></header>
     ${s.klaar ? `<section class="blok matklaar"><p><strong>${s.n}</strong>${o.reeks ? " op rij" : ` van de ${o.ballen.length}`}</p><p>${best == null ? "Je eerste score staat." : s.n > best ? `Nieuw record! Het oude was ${best}.` : s.n === best ? "Gelijk aan je record." : `Je record is ${best}.`}</p>${vorig.length ? `<p class="uitleg">Eerder: ${vorig.slice(-5).map((t) => `${t.n} (${datum(t.t)})`).join(", ")}</p>` : ""}</section>
-      <button class="hoofd" id="nogeens">Nog een keer</button>`
+      ${volgend ? `<button class="hoofd" id="matvolgend">Volgende: ${volgend.naam}</button>` : doen.includes(o) ? `<p class="let-op">Je hebt de oefeningen van vandaag gedaan.</p>` : ""}<button class="${volgend ? "breedknop" : "hoofd"}" id="nogeens">Nog een keer</button>`
     : `<section class="blok matbal"><p>Bal ${uit.length + 1}${o.reeks ? "" : ` van ${o.ballen.length}`}</p><strong>${s.volgende} cm</strong><p class="uitleg">Raak is: ${o.raak[0].toLowerCase() + o.raak.slice(1)}</p></section>
       <div class="matknoppen"><button data-raak="0">Mis</button><button data-raak="1" class="hoofd">Raak</button></div>`}
     <p class="matrij" aria-label="Tot nu toe ${s.n} raak">${uit.slice(-20).map((x) => `<i class="${x ? "ok" : ""}">${x ? "✓" : "×"}</i>`).join("")}</p>
     <div class="knoppen">${uit.length ? `<button id="matterug">Laatste tik terug</button>` : ""}<button id="matstop">${s.klaar ? "Andere oefening" : "Stoppen"}</button></div>`;
   app.querySelectorAll("[data-raak]").forEach((el) => { el.onclick = () => {
-    uit.push(el.dataset.raak === "1");
-    if (stand(o, uit).klaar) { bezig.score = maakScore(o, uit); (staat.tests ||= []).push(bezig.score); bewaar(); }
+    uit.push(el.dataset.raak === "1"); tril(el.dataset.raak === "1" ? 40 : [25, 60, 25]);
+    if (stand(o, uit).klaar) { bezig.score = maakScore(o, uit); (staat.tests ||= []).push(bezig.score); bewaarOefening(); }
     toonMat(app);
   }; });
   const $ = (q) => app.querySelector(q);
   // een verkeerde laatste tik: ook de bewaarde score weer weghalen
-  if ($("#matterug")) $("#matterug").onclick = () => { if (bezig.score) { const t = bezig.score.t; staat.tests = staat.tests.filter((x) => x.t !== t); bezig.score = null; bewaar(); } uit.pop(); toonMat(app); };
+  if ($("#matterug")) $("#matterug").onclick = () => { if (bezig.score) { const t = bezig.score.t; (staat.testsWeg ||= []).push(t); staat.tests = staat.tests.filter((x) => x.t !== t); bezig.score = null; bewaarOefening(); } uit.pop(); toonMat(app); };
   if ($("#nogeens")) $("#nogeens").onclick = () => { bezig = { id: o.id, uit: [] }; toonMat(app); };
+  if ($("#matvolgend")) $("#matvolgend").onclick = () => { bezig = { id: volgend.id, uit: [] }; toonMat(app); scrollTo(0, 0); };
   $("#matstop").onclick = () => { bezig = null; toonMat(app); scrollTo(0, 0); };
 }

@@ -1,7 +1,8 @@
 // Schermen rond een ronde: nalopen, verslag, oude kaart invoeren en drivingrange.
 import { koppelVorm, vormOverzicht, vormStat, vormVragen } from "./vorm.js";
 import { greenSvg, holeSvg, tikPunt } from "./kaart.js";
-import { bewaar, raak, raakInstellingen, ronde, rondes, staat } from "./opslag.js";
+import { tril } from "./gemak.js";
+import { bewaar, bewaarOefening, raak, raakInstellingen, ronde, rondes, staat } from "./opslag.js";
 import { resultaat } from "./cijfers.js";
 import { nieuwGehaald } from "./terugblik.js";
 import { alleSlagen, baanHcp, clubProfielen, DELEN, holesVan, LIGGING, mediaan, OEFENINGEN, rondeStand, slagenOpHole, verlies } from "./reken.js";
@@ -115,11 +116,11 @@ export function toonRange(app, baan) {
   app.querySelectorAll("[data-r]").forEach((el) => { el.onclick = () => {
     const v = Number($("#rm").value), ok = v > 0 && v < 350;
     if (!ok && el.dataset.r !== "mis") { $("#rm").focus(); return; }
-    (staat.range ||= []).push({ t: Date.now(), club: c.id, ...(sw === "vol" ? {} : { s: sw }), r: el.dataset.r, m: el.dataset.r === "mis" ? null : m(v) }); bewaar(); toonRange(app, baan);
+    (staat.range ||= []).push({ t: Date.now(), club: c.id, ...(sw === "vol" ? {} : { s: sw }), r: el.dataset.r, m: el.dataset.r === "mis" ? null : m(v) }); tril(); bewaarOefening(); toonRange(app, baan);
   }; });
   app.querySelectorAll("[data-sw]").forEach((el) => { el.onclick = () => { rangeSwing = el.dataset.sw; toonRange(app, baan); }; });
-  if (laatste) koppelVorm($("#vormvak"), laatste, () => { laatste.g = Date.now(); bewaar(); const y = scrollY; toonRange(app, baan); scrollTo(0, y); });
-  $("#terugbal")?.addEventListener("click", () => { const x = l.at(-1); x.weg = true; (staat.rangeWeg ||= []).push(x.t); staat.range = staat.range.filter((y) => y !== x); bewaar(); toonRange(app, baan); });
+  if (laatste) koppelVorm($("#vormvak"), laatste, () => { laatste.g = Date.now(); bewaarOefening(); const y = scrollY; toonRange(app, baan); scrollTo(0, y); });
+  $("#terugbal")?.addEventListener("click", () => { const x = l.at(-1); x.weg = true; (staat.rangeWeg ||= []).push(x.t); staat.range = staat.range.filter((y) => y !== x); bewaarOefening(); toonRange(app, baan); });
   $("#neem")?.addEventListener("click", () => { c.schatting = m(med); raakInstellingen(); toonRange(app, baan); });
 }
 export { DELEN };

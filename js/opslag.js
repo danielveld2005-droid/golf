@@ -8,7 +8,7 @@ const TAS = [
   ["p", "Putter", "P", "putter", null],
 ].map(([id, naam, kort, soort, schatting]) => ({ id, naam, kort, soort, schatting }));
 
-export const leeg = () => ({ versie: 1, instellingen: { hcp: 34, tee: "geel", tabel: null, gewijzigd: 0 }, clubs: TAS.map((c) => ({ ...c })), rondes: [], gedaan: {}, notities: {}, tests: [], range: [], rangeWeg: [], lessen: [] });
+export const leeg = () => ({ versie: 1, instellingen: { hcp: 34, tee: "geel", tabel: null, gewijzigd: 0 }, clubs: TAS.map((c) => ({ ...c })), rondes: [], gedaan: {}, notities: {}, tests: [], range: [], rangeWeg: [], testsWeg: [], lessen: [] });
 export let staat = leeg();
 try { const s = JSON.parse(localStorage.getItem(SLEUTEL)); if (s?.versie === 1) staat = s; }
 catch (e) { localStorage.setItem(SLEUTEL + "-kapot", localStorage.getItem(SLEUTEL)); }
@@ -25,6 +25,8 @@ export const ronde = (id) => (oefening && oefening.id === Number(id) && !oefenin
 export function raak(r) { r.gewijzigd = Date.now(); bewaar(); }
 export function raakInstellingen() { staat.instellingen.gewijzigd = Date.now(); bewaar(); }
 
+/** Na oefenen: bewaren, en de app laten weten dat er iets te synchroniseren is. */
+export function bewaarOefening() { bewaar(); dispatchEvent(new Event("golf-geoefend")); }
 export function raakNotitie(ref, tekst) { (staat.notities ||= {})[ref] = { tekst, t: Date.now() }; bewaar(); }
 
 export function raakLes(l) { l.gewijzigd = Date.now(); bewaar(); }
@@ -38,11 +40,12 @@ export function voegSamen(a, b) {
   const nieuwst = (a.instellingen.gewijzigd || 0) >= (b.instellingen.gewijzigd || 0) ? a : b;
   const notities = { ...b.notities };
   for (const [k, n] of Object.entries(a.notities || {})) if (!notities[k] || n.t >= notities[k].t) notities[k] = n;
-  const tests = [...new Map([...(b.tests || []), ...(a.tests || [])].map((t) => [t.t, t])).values()].sort((x, y) => x.t - y.t);
+  const testsWeg = [...new Set([...(b.testsWeg || []), ...(a.testsWeg || [])])];
+  const tests = [...new Map([...(b.tests || []), ...(a.tests || [])].map((t) => [t.t, t])).values()].filter((x) => !testsWeg.includes(x.t)).sort((x, y) => x.t - y.t);
   const rangeWeg = [...new Set([...(b.rangeWeg || []), ...(a.rangeWeg || [])])];
   // een bal waarvan je later de vorm invulde (g) wint van dezelfde bal zonder
   const range = [...[...(b.range || []), ...(a.range || [])].reduce((q, x) => (!q.has(x.t) || (x.g || 0) >= (q.get(x.t).g || 0) ? q.set(x.t, x) : q), new Map()).values()].filter((x) => !rangeWeg.includes(x.t)).sort((x, y) => x.t - y.t);
   const lessen = [...[...(b.lessen || []), ...(a.lessen || [])].reduce((q, l) => (!q.has(l.t) || l.gewijzigd >= q.get(l.t).gewijzigd ? q.set(l.t, l) : q), new Map()).values()].sort((x, y) => x.t - y.t);
-  return { versie: 1, lessen, notities, tests, range, rangeWeg, instellingen: nieuwst.instellingen, clubs: nieuwst.clubs, rondes: [...per.values()].sort((x, y) => x.id - y.id), gedaan: { ...b.gedaan, ...a.gedaan } };
+  return { versie: 1, lessen, notities, tests, testsWeg, range, rangeWeg, instellingen: nieuwst.instellingen, clubs: nieuwst.clubs, rondes: [...per.values()].sort((x, y) => x.id - y.id), gedaan: { ...b.gedaan, ...a.gedaan } };
 }
 export function neemOver(nieuw) { staat = nieuw; bewaar(); }

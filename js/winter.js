@@ -1,7 +1,7 @@
 // Winterplan, puttspel, speelweer en je ronde terugkijken.
 import { afstand } from "./geo.js";
 import { beeld, holeSvg } from "./kaart.js";
-import { bewaar, raakInstellingen, ronde, rondes, staat } from "./opslag.js";
+import { bewaar, bewaarOefening, raakInstellingen, ronde, rondes, staat } from "./opslag.js";
 import { alleSlagen, clubProfielen, DELEN, holesVan, OEFENINGEN, rondeStand, slagDetails, verlies } from "./reken.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -74,7 +74,7 @@ export function toonPutt(app) {
   app.querySelectorAll("[data-op]").forEach((el) => { el.onclick = () => {
     const inp = app.querySelector(`[data-spel="${el.dataset.op}"]`), n = Number(inp.value);
     if (!inp.value.trim() || !Number.isInteger(n) || n < 0 || n > Number(inp.dataset.max)) { inp.value = ""; inp.focus(); return; }
-    (staat.tests ||= []).push({ id: "putt:" + el.dataset.op, n, t: Date.now() }); bewaar(); const y = scrollY; toonPutt(app); scrollTo(0, y);
+    (staat.tests ||= []).push({ id: "putt:" + el.dataset.op, n, t: Date.now() }); bewaarOefening(); const y = scrollY; toonPutt(app); scrollTo(0, y);
   }; });
 }
 
