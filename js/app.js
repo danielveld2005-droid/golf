@@ -14,6 +14,7 @@ import { kiesClub, matchplay, matchTekst, resultaat } from "./cijfers.js";
 import { lesBlok, richtBlok, toonLessen, toonRegels, toonSnel } from "./speel.js";
 import { toonAls, toonPlannen, toonPrestaties, toonSeizoen, toonVerloop } from "./terugblik.js";
 import { haalWind, speeltAls, windTekst } from "./wind.js";
+import { toonMat } from "./puttmat.js";
 import { koppelVorm, PADEN, schatPad, STARTS, VORMEN, vormKnoppen, vormLijsten } from "./vorm.js";
 import * as sync from "./sync.js";
 
@@ -56,7 +57,7 @@ function toonStart() {
       <button class="hoofd" id="begin" ${bh == null ? "disabled" : ""}>${bh == null ? "Kies lus en handicaptabel" : `Start ronde met ${bh} slagen mee`}</button>
     </section>
     <section class="blok"><h2>Gespeelde rondes</h2>${rondes().length ? `<ul class="rondes">${rondes().map((r) => { const s = rondeStand(baan, r); return `<li><a href="#kaart/${r.id}">${lusTeken(r.lussen)}<span><b>${datum(r.datum)}</b><small>${lusNaam(r.lussen)}, ${s.gespeeld} holes</small></span><strong>${s.punten}<small> pt</small></strong></a></li>`; }).join("")}</ul>` : `<p class="uitleg">Nog geen rondes. Je eerste ronde vult hier vanzelf de lijst.</p>`}<div class="knoppen"><a class="knop" href="#oud">Oude kaart invoeren</a><a class="knop" href="#range">Drivingrange</a></div></section>
-    <section class="blok"><h2>Voorbereiden</h2><div class="knoppen"><a class="knop" href="#vooraf/${keuze.lussen.join("")}">Voor je ronde</a><button id="oefen">Oefenronde</button><a class="knop" href="#wedges">Halve swings</a><a class="knop" href="#plannen">Moeilijkste holes</a><a class="knop" href="#regels">Regelhulp</a><a class="knop" href="#lessen">Lesnotities</a><a class="knop" href="#weer">Speelweer</a><a class="knop" href="#winter">Winterplan</a><a class="knop" href="#puttspel">Puttspel</a></div></section>
+    <section class="blok"><h2>Voorbereiden</h2><div class="knoppen"><a class="knop" href="#vooraf/${keuze.lussen.join("")}">Voor je ronde</a><button id="oefen">Oefenronde</button><a class="knop" href="#wedges">Halve swings</a><a class="knop" href="#plannen">Moeilijkste holes</a><a class="knop" href="#regels">Regelhulp</a><a class="knop" href="#lessen">Lesnotities</a><a class="knop" href="#weer">Speelweer</a><a class="knop" href="#winter">Winterplan</a><a class="knop" href="#puttmat">Puttmatje</a><a class="knop" href="#puttspel">Puttspel</a></div></section>
     <section class="blok"><h2>Baanboekje</h2><p class="uitleg">Bereid een hole voor: hindernissen, je plan en je eigen notities.</p>${["P", "A", "K"].map((l) => `<div class="boekrij"><span>${baan.lussen[l]}</span>${Array.from({ length: 9 }, (_, n) => `<a href="#boek/${l}${n + 1}"><i class="lus ${l}">${n + 1}</i></a>`).join("")}</div>`).join("")}</section>`;
   klik("[data-lus]", (el) => {
     const l = el.dataset.lus, k = keuze.lussen;
@@ -303,7 +304,7 @@ function toon() {
   const [pagina, a, b] = location.hash.slice(1).split("/");
   document.querySelectorAll("#tabs a").forEach((t) => t.toggleAttribute("aria-current", t.dataset.tab === (["analyse", "meer"].includes(pagina) ? pagina : ["verloop", "watals", "prestaties", "seizoen"].includes(pagina) ? "analyse" : "start")));
   document.body.dataset.pagina = pagina || "start";
-  ({ ronde: () => toonHole(a, b), kaart: () => toonKaart(a), analyse: () => toonAnalyse(app, baan), boek: () => toonBoek(app, baan, a), nalopen: () => toonNalopen(app, baan, a), verslag: () => toonVerslag(app, baan, a), oud: () => toonOud(app, baan), range: () => toonRange(app, baan), plannen: () => toonPlannen(app, baan), verloop: () => toonVerloop(app, baan), watals: () => toonAls(app, baan), prestaties: () => toonPrestaties(app, baan), seizoen: () => toonSeizoen(app, baan, a), regels: () => toonRegels(app, baan, a, b), lessen: () => toonLessen(app), hulp: () => toonHulp(app), wedges: () => toonWedges(app, baan), vooraf: () => toonVooraf(app, baan, a), overnemen: () => toonOvernemen(app, baan, a), winter: () => toonWinter(app, baan), puttspel: () => toonPutt(app), weer: () => toonWeer(app), film: () => { ruimOp = toonFilm(app, baan, a) || ruimOp; }, meer: toonMeer }[pagina] || toonStart)();
+  ({ ronde: () => toonHole(a, b), kaart: () => toonKaart(a), analyse: () => toonAnalyse(app, baan), boek: () => toonBoek(app, baan, a), nalopen: () => toonNalopen(app, baan, a), verslag: () => toonVerslag(app, baan, a), oud: () => toonOud(app, baan), range: () => toonRange(app, baan), plannen: () => toonPlannen(app, baan), verloop: () => toonVerloop(app, baan), watals: () => toonAls(app, baan), prestaties: () => toonPrestaties(app, baan), seizoen: () => toonSeizoen(app, baan, a), regels: () => toonRegels(app, baan, a, b), lessen: () => toonLessen(app), hulp: () => toonHulp(app), wedges: () => toonWedges(app, baan), vooraf: () => toonVooraf(app, baan, a), overnemen: () => toonOvernemen(app, baan, a), winter: () => toonWinter(app, baan), puttspel: () => toonPutt(app), puttmat: () => toonMat(app), weer: () => toonWeer(app), film: () => { ruimOp = toonFilm(app, baan, a) || ruimOp; }, meer: toonMeer }[pagina] || toonStart)();
   scrollTo(0, 0);
 }
 

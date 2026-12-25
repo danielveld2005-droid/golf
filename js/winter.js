@@ -19,9 +19,9 @@ export function zwakPunt(baan, rs) {
   if (gem.length < 2) return { id: "lang", waarom: "Er zijn nog weinig rondes, dus dit is een algemeen plan." };
   return { id: gem[0][0] === 4 ? "afslag" : "lang", waarom: `Op par ${gem[0][0]} haal je de minste punten: gemiddeld ${k1(gem[0][1])}. Zonder gemeten slagen is dit een aanwijzing, geen zekerheid.` };
 }
-const THUIS = [["Putten door een poortje", "Zet twee bekers iets breder dan je putter neer. Putt 20 ballen erdoorheen van anderhalve meter."],
+const THUIS = [["Putten door een poortje", "Open Puttmatje in de app en doe Poortje, twee keer 10 ballen."],
   ["Langzame swings", "Maak 15 heel langzame swings zonder bal voor een spiegel. Let op je balans aan het eind."],
-  ["Afstand doseren", "Putt afwisselend naar 1, 2 en 3 meter. Laat de bal zo dicht mogelijk bij je doel stoppen."],
+  ["Afstand doseren", "Open Puttmatje in de app. Doe Net voorbij en daarna Drie lengtes."],
   ["Chippen op het tapijt", "Chip 20 zachte oefenballen op een handdoek op 3 meter. Zorg dat er niets breekbaars staat."]];
 export function maakPlan(start, eind, focus) {
   const weken = Math.max(1, Math.min(26, Math.ceil((eind - start) / (7 * DAG)))), andere = ["lang", "kort", "putten", "afslag"].filter((x) => x !== focus);
@@ -53,7 +53,7 @@ export function toonWinter(app, baan) {
   app.innerHTML = `<header class="kop"><h1>Winterplan</h1><p>Week ${nu + 1} van ${plan.length}, nadruk op ${DELEN[w.focus].naam.toLowerCase()}. ${klaar} trainingen gedaan.</p></header>
     <section class="blok"><h2>Deze week: ${plan[nu].fase}</h2>${week(plan[nu], nu)}</section>
     <section class="blok"><h2>Alle weken</h2>${plan.map((p, a) => a === nu ? "" : `<details><summary>Week ${a + 1}, vanaf ${new Date(p.begin).toLocaleDateString("nl-NL", { day: "numeric", month: "long" })}: ${p.fase}</summary>${week(p, a)}</details>`).join("")}</section>
-    <div class="knoppen"><a class="knop" href="#puttspel">Puttspel</a><button id="nieuw">Nieuw plan maken</button></div>`;
+    <div class="knoppen"><a class="knop" href="#puttmat">Puttmatje</a><a class="knop" href="#puttspel">Puttspel</a><button id="nieuw">Nieuw plan maken</button></div>`;
   app.querySelectorAll("[data-w]").forEach((el) => { el.onchange = () => { const [a, b] = el.dataset.w.split(":"); staat.gedaan[sl(a, b)] = el.checked; bewaar(); }; });
   app.querySelector("#nieuw").onclick = () => { delete i.winter; raakInstellingen(); toonWinter(app, baan); };
 }
@@ -66,7 +66,7 @@ export const SPELLEN = [
   ["reeks", "Op rij", "Putt van anderhalve meter tegen een muntje. Hoeveel raak je er achter elkaar?", 100],
 ];
 export function toonPutt(app) {
-  app.innerHTML = `<header class="kop"><h1>Puttspel</h1><p>Vier korte spelletjes voor op het tapijt.</p></header>${SPELLEN.map(([id, naam, tekst, max]) => {
+  app.innerHTML = `<header class="kop"><h1>Puttspel</h1><p>Vier korte spelletjes voor op het tapijt. Voor sommige heb je 3 tot 4 meter nodig; op je matje van 2 meter gebruik je <a href="#puttmat">Puttmatje</a>.</p></header>${SPELLEN.map(([id, naam, tekst, max]) => {
     const l = (staat.tests || []).filter((t) => t.id === "putt:" + id), best = Math.max(...l.map((t) => t.n));
     return `<section class="blok"><h2>${naam}</h2><p>${tekst}</p><div class="veld"><label for="s-${id}">Jouw score${max < 100 ? ` (van ${max})` : ""}</label><input id="s-${id}" inputmode="numeric" data-spel="${id}" data-max="${max}"></div>
       <button data-op="${id}">Score bewaren</button>${l.length ? `<p class="record">Record: <b>${best}</b>. Laatste: ${l.slice(-6).map((t) => t.n).join(", ")}</p>` : `<p class="uitleg">Nog geen score. Zet het eerste record.</p>`}</section>`;
