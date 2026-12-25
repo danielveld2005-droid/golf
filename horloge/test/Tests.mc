@@ -1,4 +1,5 @@
 using Toybox.Application.Storage as Storage;
+using Toybox.Math;
 using Toybox.Position;
 using Toybox.System;
 using Toybox.Test;
@@ -70,4 +71,27 @@ using Toybox.WatchUi as Ui;
     for (var i = 0; i < 18; i++) { r.nr = i; speel(r, 9, 3); }
     r.match(); r.totaal(); r.stopOpname(); var s = System.getSystemStats();
     log.debug("gebruikt " + s.usedMemory + " van " + s.totalMemory); return s.freeMemory > 25000;
+}
+
+(:test, :demo) function testWindAfstand(log) {
+    var r = schoon(); r.begin("P", 19); r.nr = 6; var m = r.kaart()[1], a = r.speeltAls(150), v = TEES["P"];
+    naar(r, v[12], v[13]); var hoek = Math.toDegrees(Math.atan2(m[0] - v[12], m[1] - v[13])); if (hoek < 0) { hoek += 360; }
+    r.naWind(200, {"current" => {"wind_speed_10m" => 20, "wind_direction_10m" => hoek}}); var tegen = r.speeltAls(150);
+    r.naWind(200, {"current" => {"wind_speed_10m" => 20, "wind_direction_10m" => hoek + 180}}); var mee = r.speeltAls(150);
+    log.debug("tegen " + tegen + ", mee " + mee); return a == 150 && tegen == 168 && mee == 141;
+}
+(:test, :demo) function testKorteSwing(log) {
+    var r = schoon(); r.begin("P", 19); var m = r.kaart()[1]; naar(r, m[0] - 1500, m[1]); r.slag(); naar(r, m[0] - 480, m[1]);
+    var k = r.korteSwing(); log.debug(k == null ? "niets" : k.toString()); if (k == null || (k[2] - 48).abs() > 12) { return false; }
+    r.club = 3; return r.korteSwing() == null;                  // zelf een club gekozen: geen advies
+}
+(:test, :demo) function testGreen(log) {
+    var r = schoon(); gR = r; r.begin("K", 18);
+    for (var i = 0; i < 9; i++) {
+        r.nr = i; var g = new GreenView(), m = r.kaart()[1], p = g.plek([120, 105]), x = p[0] - m[0], y = p[1] - m[1];
+        if (Math.sqrt(x * x + y * y) > 120) { log.debug("hole " + i + " midden " + x + "," + y); return false; }
+    }
+    r.hole()[5] = [r.kaart()[1][0] + 50, r.kaart()[1][1]]; r.hole()[6] = [10, 20]; r.hole()[2] = 1; r.bewaar();
+    var l = r.regels()[1]; log.debug(l); var q = new Ronde();
+    return l.find(";10,20") != null && q.holes[8][5][0] == r.hole()[5][0] && Reken.json(r.vorm()).find("null") != null;
 }

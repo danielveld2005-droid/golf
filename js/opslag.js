@@ -18,7 +18,10 @@ export function bewaar() {
   catch { dispatchEvent(new Event("golf-vol")); return false; }
 }
 export const rondes = () => staat.rondes.filter((r) => !r.weg).sort((a, b) => b.id - a.id);
-export const ronde = (id) => staat.rondes.find((r) => r.id === Number(id) && !r.weg);
+/** De oefenronde staat bewust nergens in je gegevens: weg na herladen, en nooit in je statistieken. */
+export let oefening = null;
+export const zetOefening = (r) => { oefening = r; };
+export const ronde = (id) => (oefening && oefening.id === Number(id) && !oefening.weg ? oefening : null) || staat.rondes.find((r) => r.id === Number(id) && !r.weg);
 export function raak(r) { r.gewijzigd = Date.now(); bewaar(); }
 export function raakInstellingen() { staat.instellingen.gewijzigd = Date.now(); bewaar(); }
 

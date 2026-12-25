@@ -15,7 +15,7 @@ const LUS_NAAM = {"P" => "Peren", "A" => "Appel", "K" => "Kersen"};
 // De ronde en de positie. Elke hole wordt meteen opgeslagen, zodat een lege batterij niets wist.
 class Ronde {
     var id = null, lussen = "", nr = 0, club = null;
-    var holes = [];            // per hole: [putts, score of -1, klaar, [[club, lat, lon, nauwkeurigheid, tijd], ...], strafslagen]
+    var holes = [];            // per hole: [putts, score of -1, klaar, [[club, lat, lon, nauwkeurigheid, tijd], ...], strafslagen, vlag [x, y], bal op de green [x, y]]
     var pos = null, kwaliteit = 0, posTijd = 0;
     var status = "", mee = 0;
     var voelen = false, kandidaat = null, gemist = false;   // swing zonder vastgelegde slag
@@ -33,7 +33,7 @@ class Ronde {
             id = r[0]; lussen = r[1]; nr = r[2]; mee = r[3];
             for (var i = 0; i < lussen.length() * 9; i++) {
                 var h = Storage.getValue("h" + i);
-                holes.add(h == null ? [0, -1, 0, [], 0] : h);
+                holes.add(h == null ? [0, -1, 0, [], 0, null, null] : h);
             }
         }
     }
@@ -42,7 +42,7 @@ class Ronde {
     function begin(l, slagenMee) {
         mee = slagenMee; Storage.setValue("mee" + l, mee);
         id = Time.now().value(); lussen = l; nr = 0; holes = [];
-        for (var i = 0; i < l.length() * 9; i++) { holes.add([0, -1, 0, [], 0]); Storage.deleteValue("h" + i); }
+        for (var i = 0; i < l.length() * 9; i++) { holes.add([0, -1, 0, [], 0, null, null]); Storage.deleteValue("h" + i); }
         bewaar();
         neemOp();
     }
@@ -105,6 +105,14 @@ class Ronde {
             for (var j = 0; j < 9; j++) { var h = holes[k * 9 + j]; if (h[2] == 1) { g[1 + 2 * j] += 1; g[2 + 2 * j] += scoreVan(h); } }
             Storage.setValue("gem" + l, g);
         }
+    }
+
+    // Waar je vandaan komt, voor de tekening van de green
+    function vanaf() {
+        var s = hole()[3], t = TEES[lus()], i = nr % 9;
+        if (s.size() == 0) { return [t[2 * i], t[2 * i + 1]]; }
+        s = s[s.size() - 1];
+        return [((s[2] / 1000000.0d - 5.42d) * 1113200.0d * 0.616624d).toFloat(), ((s[1] / 1000000.0d - 51.93d) * 1113200.0d).toFloat()];
     }
 
     // ---------- hindernissen, laatste slag en wind ----------
@@ -258,12 +266,31 @@ class Ronde {
     function afstanden() {
         if (!vers()) { return null; }
         var q = plek();
-        return Reken.green(q[0], q[1], kaart());
+        var g = Reken.green(q[0], q[1], kaart()), v = hole()[5];
+        if (v != null) { g[1] = Math.round(tot(q, v[0], v[1])).toNumber(); }     // vlag aangetikt: midden wordt de vlag
+        return g;
+    }
+    // Hoe ver de slag speelt met deze wind: tegenwind telt dubbel zo zwaar als wind mee
+    function speeltAls(m) {
+        if (mWind == null || mWind[0] < 6 || !vers()) { return m; }
+        var q = plek(), c = kaart()[1], w = Reken.wind(mWind[0], mWind[1], c[0] - q[0], c[1] - q[1])[0];
+        return Math.round(m * (w < 0 ? 1 - w * 0.006 : (w > 66 ? 0.8 : 1 - w * 0.003))).toNumber();
+    }
+    // Korte slag: [club, soort swing, meters] of null als het geen wedge is
+    function korteSwing() {
+        var d = afstanden(), b = null, v = 13;
+        if (d == null || hole()[3].size() == 0 || club != null) { return null; }
+        var m = speeltAls(d[1]);
+        if (m >= 115) { return null; }
+        for (var i = 8; i < CLUB_METERS.size(); i++) { var w = (clubMeters(i) - m).abs(); if (w < v) { v = w; b = [i, 0, clubMeters(i)]; } }
+        for (var i = 0; i < SWINGS.size(); i++) { var w = (SWINGS[i][2] - m).abs(); if (w < v) { v = w; b = SWINGS[i]; } }
+        return b;
     }
     function advies() {
-        var h = kaart(), d = afstanden();
+        var h = kaart(), d = afstanden(), k = korteSwing();
+        if (k != null) { return k[0]; }
         if (hole()[3].size() == 0) { var p = eigen(nr)[2]; if (p.size() > 0) { return p[0]; } }   // afslag: de club van je plan
-        var m = d == null ? 150 : d[1], beste = 1, v = 9999;
+        var m = d == null ? 150 : speeltAls(d[1]), beste = 1, v = 9999;
         var rustig = m > 170 && hole()[3].size() > 0;          // green buiten bereik: niet harder dan nodig, net als in je plan
         for (var i = 1; i < CLUB_METERS.size(); i++) {
             if (rustig && clubMeters(i) > 155) { continue; }
@@ -323,7 +350,7 @@ class Ronde {
         for (var i = 0; i < holes.size(); i++) {
             var h = holes[i], s = [];
             for (var j = 0; j < h[3].size(); j++) { var q = h[3][j]; s.add([CLUB_ID[q[0]], q[1], q[2], q[3], q[4]]); }
-            uit.add([h[0], h[1], h[2], s, h[4]]);
+            uit.add([h[0], h[1], h[2], s, h[4], h[5], h[6]]);
         }
         return {"horloge" => 1, "id" => id, "lussen" => lussen, "holes" => uit};
     }
@@ -338,7 +365,7 @@ class Ronde {
             var h = holes[i], t = "H;" + i + ";" + h[0] + ";" + h[1] + ";" + h[2] + ";" + h[4] + ";";
             if (h[2] == 0 && h[3].size() == 0) { continue; }
             for (var j = 0; j < h[3].size(); j++) { var q = h[3][j]; t += (j > 0 ? "|" : "") + q[0] + "," + (q[1] - 51930000) + "," + (q[2] - 5420000) + "," + q[3] + "," + (q[4] - id); }
-            uit.add(t);
+            uit.add(t + ";" + (h[5] == null ? "" : h[5][0] + "," + h[5][1]) + ";" + (h[6] == null ? "" : h[6][0] + "," + h[6][1]));
         }
         uit.add("EINDE;" + id);
         return uit;
@@ -397,6 +424,7 @@ module Reken {
         return [Math.round(lo / 10).toNumber(), Math.round(L / 10).toNumber(), Math.round(hi / 10).toNumber()];
     }
     function json(v) {
+        if (v == null) { return "null"; }
         if (v instanceof Lang.String) { return "\"" + v + "\""; }
         var s = "";
         if (v instanceof Lang.Array) {

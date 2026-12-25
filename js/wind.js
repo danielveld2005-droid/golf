@@ -15,6 +15,12 @@ export function ontleed(uit, snel, van, naar) {
   const [dx, dy] = xy(naar, van), L = Math.hypot(dx, dy) || 1, a = ((uit + 180) * Math.PI) / 180, wx = Math.sin(a) * snel, wy = Math.cos(a) * snel;
   return { mee: (wx * dx + wy * dy) / L, rechts: (wx * dy - wy * dx) / L };
 }
+/** Hoe ver de slag speelt: ongeveer 0,6% langer per km/u tegenwind, en half zoveel korter bij wind mee. */
+export const windFactor = (mee) => (mee < 0 ? 1 - mee * 0.006 : Math.max(0.8, 1 - mee * 0.003));
+export function speeltAls(van, naar) {
+  if (!w || Date.now() - w.t > 90 * 60e3 || w.snel < 6) return 1;
+  return windFactor(ontleed(w.uit, w.snel, van, naar).mee);
+}
 export function windTekst(van, naar) {
   if (!w || Date.now() - w.t > 90 * 60e3) return "";
   if (w.snel < 6) return "Bijna geen wind";

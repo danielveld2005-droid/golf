@@ -160,11 +160,11 @@ class HoleView extends Ui.View {
             dc.drawText(32, 76, Gfx.FONT_SMALL, d[0].toString(), MID);
             dc.drawText(208, 76, Gfx.FONT_SMALL, d[2].toString(), MID);
         }
-        var s = gR.sindsSlag(), onder = s != null ? "vorige slag " + s + " m" : (n == 0 ? "2 pt = " + gR.twee(gR.nr) : "");
+        var s = gR.sindsSlag(), k = gR.korteSwing(), als = d == null ? 0 : gR.speeltAls(d[1]), onder = d != null && d[1] < 260 && (als - d[1]).abs() > 3 ? "speelt als " + als + " m" : s != null ? "vorige slag " + s + " m" : (n == 0 ? "2 pt = " + gR.twee(gR.nr) : "");
         dc.drawText(120, 112, Gfx.FONT_XTINY, onder, MID);
         dc.setColor(0xAAAAAA, Gfx.COLOR_TRANSPARENT); dc.fillRoundedRectangle(20, 124, 200, 38, 8);
         dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT);
-        dc.drawText(120, 142, Gfx.FONT_SMALL, "Club " + CLUB_NAAM[c] + (cm > 0 ? "  " + cm + " m" : ""), MID);
+        dc.drawText(120, 142, Gfx.FONT_SMALL, k != null && k[1] > 0 ? CLUB_NAAM[c] + (k[1] == 2 ? " half  " : " 3/4  ") + k[2] + " m" : "Club " + CLUB_NAAM[c] + (cm > 0 ? "  " + cm + " m" : ""), MID);
         dc.setColor(gR.vers() ? GEEL : 0xAAAAAA, Gfx.COLOR_TRANSPARENT); dc.fillRectangle(0, 168, 240, 72);
         dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT);
         if (gR.gemist) { dc.drawText(120, 186, Gfx.FONT_XTINY, "Slag vergeten?", MID); dc.drawText(120, 209, Gfx.FONT_XTINY, "Tik = toevoegen", MID); }
@@ -197,14 +197,14 @@ class HoleDelegate extends Ui.BehaviorDelegate {
     }
     function onMenu() { opties(); return true; }
     function onBack() { opties(); return true; }    // niet per ongeluk uit je ronde vegen
-    hidden function opties() { var v = new KeuzeView("Ronde", ["Verder", gR.gemist ? "Negeer swing" : "Wis laatste slag", gR.voelen ? "Swing voelen uit" : "Swing voelen aan", "Ronde klaar", "Pauze, sluit app"], 1, -1); Ui.pushView(v, new OptieDelegate(v), Ui.SLIDE_RIGHT); }
+    hidden function opties() { var v = new KeuzeView("Ronde", ["Green", gR.gemist ? "Negeer swing" : "Wis laatste slag", gR.voelen ? "Swing voelen uit" : "Swing voelen aan", "Ronde klaar", "Pauze, sluit app"], 1, -1); Ui.pushView(v, new OptieDelegate(v), Ui.SLIDE_RIGHT); }
 }
 class OptieDelegate extends Ui.BehaviorDelegate {
     hidden var v;
     function initialize(view) { BehaviorDelegate.initialize(); v = view; }
     function onTap(e) {
         var i = v.raak(e.getCoordinates());
-        if (i == 0) { Ui.popView(Ui.SLIDE_LEFT); }
+        if (i == 0) { var g = new GreenView(); Ui.switchToView(g, new GreenDelegate(g), Ui.SLIDE_LEFT); }
         else if (i == 1 && gR.gemist) { gR.gemist = false; gR.kandidaat = null; Ui.popView(Ui.SLIDE_LEFT); }
         else if (i == 1) { tril(gR.wisLaatste() ? 1 : 2); Ui.popView(Ui.SLIDE_LEFT); }
         else if (i == 2) { gR.zetVoelen(!gR.voelen); tril(1); Ui.popView(Ui.SLIDE_LEFT); }
@@ -248,6 +248,66 @@ class InfoDelegate extends Ui.BehaviorDelegate {
     function onTap(e) { Ui.popView(Ui.SLIDE_UP); return true; }
     function onSwipe(e) { Ui.popView(Ui.SLIDE_UP); return true; }
     function onBack() { Ui.popView(Ui.SLIDE_UP); return true; }
+}
+
+// ---------- green ----------
+class GreenView extends Ui.View {
+    var bal = false;                                       // false: vlag neerzetten, true: je bal
+    hidden var mP, mM, mUx, mUy, mS, mCx, mCy;
+    function initialize() {
+        View.initialize();
+        var h = gR.kaart(), v = gR.vanaf(), g = h[3]; mM = h[1];
+        var x = mM[0] - v[0], y = mM[1] - v[1], L = Math.sqrt(x * x + y * y); if (L < 1) { x = 0; y = 1; L = 1; }
+        mUx = x / L; mUy = y / L;
+        var a0 = 9999, a1 = -9999, b0 = 9999, b1 = -9999, p = [];
+        for (var i = 0; i < g.size(); i += 2) {
+            var q = draai(g[i], g[i + 1]); p.add(q);
+            if (q[0] < a0) { a0 = q[0]; } if (q[0] > a1) { a1 = q[0]; } if (q[1] < b0) { b0 = q[1]; } if (q[1] > b1) { b1 = q[1]; }
+        }
+        mS = 170.0 / (a1 - a0); if (118.0 / (b1 - b0) < mS) { mS = 118.0 / (b1 - b0); }
+        mCx = (a0 + a1) / 2; mCy = (b0 + b1) / 2; mP = [];
+        for (var i = 0; i < p.size() && i < 64; i++) { mP.add(scherm(p[i])); }
+        bal = gR.hole()[5] != null;
+    }
+    hidden function draai(x, y) { x -= mM[0]; y -= mM[1]; return [x * mUy - y * mUx, x * mUx + y * mUy]; }
+    hidden function scherm(q) { return [Math.round(120 + (q[0] - mCx) * mS).toNumber(), Math.round(105 - (q[1] - mCy) * mS).toNumber()]; }
+    // tik op het scherm terug naar een plek op de baan
+    function plek(c) {
+        var a = (c[0] - 120) / mS + mCx, b = (105 - c[1]) / mS + mCy;
+        return [Math.round(mM[0] + a * mUy + b * mUx).toNumber(), Math.round(mM[1] - a * mUx + b * mUy).toNumber()];
+    }
+    function onUpdate(dc) {
+        var h = gR.hole(), t = "tik waar de vlag staat";
+        dc.setColor(0x005500, 0x005500); dc.clear();
+        dc.setColor(0x55FF55, Gfx.COLOR_TRANSPARENT); dc.fillPolygon(mP);
+        if (h[5] != null) {
+            var v = scherm(draai(h[5][0], h[5][1]));
+            dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT); dc.setPenWidth(2); dc.drawLine(v[0], v[1], v[0], v[1] - 22);
+            dc.setColor(0xFF0000, Gfx.COLOR_TRANSPARENT); dc.fillPolygon([[v[0], v[1] - 22], [v[0] + 14, v[1] - 17], [v[0], v[1] - 12]]); dc.setPenWidth(1);
+        }
+        if (h[6] != null) {
+            var v = scherm(draai(h[6][0], h[6][1]));
+            dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT); dc.fillCircle(v[0], v[1], 7); dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_TRANSPARENT); dc.fillCircle(v[0], v[1], 5);
+        }
+        if (bal) { t = "tik waar je bal ligt"; }
+        if (h[5] != null && h[6] != null) { var x = h[5][0] - h[6][0], y = h[5][1] - h[6][1]; t = "putt van " + Math.round(Math.sqrt(x * x + y * y) / 10).toNumber() + " m"; }
+        dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_TRANSPARENT); dc.drawText(120, 24, Gfx.FONT_XTINY, t, MID);
+        dc.setColor(bal ? Gfx.COLOR_WHITE : 0xFF0000, Gfx.COLOR_TRANSPARENT); dc.fillRectangle(0, 178, 240, 62);
+        dc.setColor(bal ? Gfx.COLOR_BLACK : Gfx.COLOR_WHITE, Gfx.COLOR_TRANSPARENT); dc.drawText(120, 200, Gfx.FONT_SMALL, bal ? "Bal" : "Vlag", MID);
+    }
+}
+class GreenDelegate extends Ui.BehaviorDelegate {
+    hidden var v;
+    function initialize(view) { BehaviorDelegate.initialize(); v = view; }
+    function onTap(e) {
+        var c = e.getCoordinates();
+        if (c[1] >= 176) { v.bal = !v.bal; }
+        else { gR.hole()[v.bal ? 6 : 5] = v.plek(c); gR.bewaar(); tril(1); if (!v.bal) { v.bal = true; } }
+        Ui.requestUpdate();
+        return true;
+    }
+    function onSwipe(e) { Ui.popView(Ui.SLIDE_RIGHT); return true; }
+    function onKey(e) { if (e.getKey() == Ui.KEY_ENTER) { Ui.popView(Ui.SLIDE_RIGHT); return true; } return false; }
 }
 
 // ---------- score ----------

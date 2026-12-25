@@ -1,5 +1,6 @@
 // Schermen voor in de baan: richtscore, snelle invoer, regelhulp en lesnotities.
 import { matchplay, matchTekst, richtscore, speelplan } from "./cijfers.js";
+import { koppelMede, medeBlok } from "./ronde-extra.js";
 import { bewaar, raak, raakLes, ronde, rondes, staat } from "./opslag.js";
 import { alleSlagen, clubProfielen, handicapSlagen, holesVan, rondeStand, slagenOpHole, stableford, strokeIndex } from "./reken.js";
 
@@ -28,6 +29,7 @@ export function toonSnel(app, baan, id, ref, klaarmee) {
       <section class="blok"><h2>Je score</h2><div class="cijferkeus">${Array.from({ length: 8 }, (_, i) => van + i).map((x) => `<button data-score="${x}" aria-pressed="${score === x}"><b>${x}</b><small>${stableford(x, hole.par, krijgt)} pt</small></button>`).join("")}</div>
         <div class="knoppen"><button data-streep aria-pressed="${hs.streep}">Streep</button>${score != null ? `<button data-meer aria-label="Eén slag meer dan ${score}">+1 slag</button>` : ""}</div>${score != null && score >= van + 8 ? `<p>Score: <b>${score}</b></p>` : ""}</section>
       <section class="blok"><h2>Putts</h2><div class="cijferkeus vijf">${[0, 1, 2, 3, 4].map((x) => `<button data-putts="${x}" aria-pressed="${hs.putts === x}"><b>${x}</b></button>`).join("")}</div><p class="uitleg">Mag je leeg laten.</p></section>
+      <div id="mede">${medeBlok(baan, r, hole)}</div>
       ${fout ? `<p class="fout" role="alert">Je kunt niet ${hs.putts} putts hebben bij ${score} ${score === 1 ? "slag" : "slagen"}.</p>` : ""}
       <button class="hoofd" id="klaar" ${ingevuld && !fout ? "" : "disabled"}>${ingevuld ? (hs.streep ? "Streep" : `${stableford(score, hole.par, krijgt)} punten`) + (nr < holes.length - 1 ? ", volgende hole" : ", naar de scorekaart") : "Kies je score"}</button>
       <p class="uitleg midden">${s.punten} punten na ${s.gespeeld} ${s.gespeeld === 1 ? "hole" : "holes"}</p>
@@ -37,6 +39,7 @@ export function toonSnel(app, baan, id, ref, klaarmee) {
     op("[data-meer]", () => { hs.score = Math.min(25, score + 1); });
     op("[data-streep]", () => { hs.streep = !hs.streep; });
     op("[data-putts]", (el) => { const n = Number(el.dataset.putts); hs.putts = hs.putts === n ? null : n; });
+    koppelMede(app.querySelector("#mede"), baan, r, hole);
     app.querySelector("#klaar").onclick = () => { hs.klaar = true; raak(r); klaarmee(); location.hash = nr < holes.length - 1 ? `#ronde/${id}/${holes[nr + 1].ref}` : `#kaart/${id}`; };
     app.querySelector("#uitgebreid").onclick = () => { r.snel = false; raak(r); location.hash === `#ronde/${id}/${ref}` ? dispatchEvent(new HashChangeEvent("hashchange")) : (location.hash = `#ronde/${id}/${ref}`); };
   };

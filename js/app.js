@@ -1,18 +1,19 @@
 import { afstand, greenAfstanden } from "./geo.js";
 import * as gps from "./gps.js";
 import { greenSvg, holeSvg, tikPunt } from "./kaart.js";
-import { bewaar, neemOver, raak, raakInstellingen, ronde, rondes, staat, voegSamen } from "./opslag.js";
+import { bewaar, neemOver, raak, raakInstellingen, ronde, rondes, staat, voegSamen, zetOefening } from "./opslag.js";
 import { alleSlagen, baanHcp, clubAdvies, clubProfielen, handicapSlagen, holesVan, liggingVan, LIGGING, richtpunt, rondeStand, slagDetails, slagenOpHole, stableford, strokeIndex } from "./reken.js";
 import { toonAnalyse } from "./analyse.js";
 import { toonBoek } from "./boek.js";
 import { neemLogboek } from "./horloge.js";
 import { toonHulp } from "./hulp.js";
+import { koppelMede, maakSpelers, medeBlok, medeStand, nepSlag, oefenBlok, soortSwing, SWINGS, toonOvernemen, toonVooraf, toonWedges, wedgeKeuze, wedges } from "./ronde-extra.js";
 import { teDoen, toonNalopen, toonOud, toonRange, toonVerslag } from "./extra.js";
 import { heeftFilm, toonFilm, toonPutt, toonWeer, toonWinter } from "./winter.js";
 import { kiesClub, matchplay, matchTekst, resultaat } from "./cijfers.js";
 import { lesBlok, richtBlok, toonLessen, toonRegels, toonSnel } from "./speel.js";
 import { toonAls, toonPlannen, toonPrestaties, toonSeizoen, toonVerloop } from "./terugblik.js";
-import { haalWind, windTekst } from "./wind.js";
+import { haalWind, speeltAls, windTekst } from "./wind.js";
 import * as sync from "./sync.js";
 
 const app = document.getElementById("app");
@@ -38,7 +39,7 @@ document.addEventListener("click", (e) => { if (e.target.closest?.("[data-zon]")
 const autoSync = () => { if (sync.heeftToken() && navigator.onLine) sync.synchroniseer(baan).catch(() => {}); };
 
 // ---------- start ----------
-const keuze = { lussen: ["P", "A"] };
+const keuze = { lussen: ["P", "A"], mede: null };
 function toonStart() {
   const i = staat.instellingen, bezig = rondes().find((r) => !r.af), bh = i.tabel && keuze.lussen.length ? baanHcp(baan, i.hcp, keuze.lussen, i.tee, i.tabel) : null;
   app.innerHTML = `<header class="kop"><h1>De Batouwe</h1><p>Handicap ${String(i.hcp).replace(".", ",")}</p></header>
@@ -50,10 +51,11 @@ function toonStart() {
       <div class="veld"><label for="tabel">Handicaptabel</label><select id="tabel"><option value="" ${i.tabel ? "" : "selected"} disabled>Kies je tabel</option>${["heren", "dames"].map((t) => `<option ${t === i.tabel ? "selected" : ""}>${t}</option>`).join("")}</select></div>
       ${i.tabel && keuze.lussen.length && bh == null ? `<p class="fout">Voor tee ${i.tee} heeft de club geen tabel voor ${i.tabel}. Kies een andere tee.</p>` : ""}
       <label class="vink"><input type="checkbox" id="snel" ${i.snel ? "checked" : ""}> Snelle invoer: alleen score en putts</label>
+      <details class="medekeuze" ${keuze.mede ? "open" : ""}><summary>Medespelers bijhouden</summary>${[0, 1, 2].map((n) => { const x = keuze.mede?.[n] || i.mede?.[n] || {}; return `<div class="speler"><input data-mn="${n}" aria-label="Naam speler ${n + 1}" placeholder="Naam" maxlength="20" value="${esc(keuze.mede ? x.naam : "")}"><input data-mh="${n}" inputmode="decimal" aria-label="Handicap speler ${n + 1}" placeholder="Hcp" value="${keuze.mede && x.hcp != null ? String(x.hcp).replace(".", ",") : ""}"><select data-mt="${n}" aria-label="Tabel speler ${n + 1}">${["heren", "dames"].map((t) => `<option ${t === (x.tabel || "heren") ? "selected" : ""}>${t}</option>`).join("")}</select></div>`; }).join("")}${i.mede?.length ? `<button id="vorigemede">Zelfde als vorige keer: ${esc(i.mede.map((x) => x.naam).join(", "))}</button>` : ""}<p class="uitleg">Hun namen en scores staan bij je ronde, ook als je synchroniseert.</p></details>
       <button class="hoofd" id="begin" ${bh == null ? "disabled" : ""}>${bh == null ? "Kies lus en handicaptabel" : `Start ronde met ${bh} slagen mee`}</button>
     </section>
     <section class="blok"><h2>Gespeelde rondes</h2>${rondes().length ? `<ul class="rondes">${rondes().map((r) => { const s = rondeStand(baan, r); return `<li><a href="#kaart/${r.id}">${lusTeken(r.lussen)}<span><b>${datum(r.datum)}</b><small>${lusNaam(r.lussen)}, ${s.gespeeld} holes</small></span><strong>${s.punten}<small> pt</small></strong></a></li>`; }).join("")}</ul>` : `<p class="uitleg">Nog geen rondes. Je eerste ronde vult hier vanzelf de lijst.</p>`}<div class="knoppen"><a class="knop" href="#oud">Oude kaart invoeren</a><a class="knop" href="#range">Drivingrange</a></div></section>
-    <section class="blok"><h2>Voorbereiden</h2><div class="knoppen"><a class="knop" href="#plannen">Moeilijkste holes</a><a class="knop" href="#regels">Regelhulp</a><a class="knop" href="#lessen">Lesnotities</a><a class="knop" href="#weer">Speelweer</a><a class="knop" href="#winter">Winterplan</a><a class="knop" href="#puttspel">Puttspel</a></div></section>
+    <section class="blok"><h2>Voorbereiden</h2><div class="knoppen"><a class="knop" href="#vooraf/${keuze.lussen.join("")}">Voor je ronde</a><button id="oefen">Oefenronde</button><a class="knop" href="#wedges">Halve swings</a><a class="knop" href="#plannen">Moeilijkste holes</a><a class="knop" href="#regels">Regelhulp</a><a class="knop" href="#lessen">Lesnotities</a><a class="knop" href="#weer">Speelweer</a><a class="knop" href="#winter">Winterplan</a><a class="knop" href="#puttspel">Puttspel</a></div></section>
     <section class="blok"><h2>Baanboekje</h2><p class="uitleg">Bereid een hole voor: hindernissen, je plan en je eigen notities.</p>${["P", "A", "K"].map((l) => `<div class="boekrij"><span>${baan.lussen[l]}</span>${Array.from({ length: 9 }, (_, n) => `<a href="#boek/${l}${n + 1}"><i class="lus ${l}">${n + 1}</i></a>`).join("")}</div>`).join("")}</section>`;
   klik("[data-lus]", (el) => {
     const l = el.dataset.lus, k = keuze.lussen;
@@ -63,8 +65,17 @@ function toonStart() {
   app.querySelector("#tee").onchange = (e) => { i.tee = e.target.value; raakInstellingen(); toonStart(); };
   app.querySelector("#tabel").onchange = (e) => { i.tabel = e.target.value; raakInstellingen(); toonStart(); };
   app.querySelector("#snel").onchange = (e) => { i.snel = e.target.checked; raakInstellingen(); };
+  const leesMede = () => { keuze.mede = [0, 1, 2].map((n) => { const h = Number(app.querySelector(`[data-mh="${n}"]`).value.replace(",", ".")); return { naam: app.querySelector(`[data-mn="${n}"]`).value, hcp: app.querySelector(`[data-mh="${n}"]`).value.trim() && h >= -10 && h <= 54 ? h : 54, tabel: app.querySelector(`[data-mt="${n}"]`).value }; }); if (!keuze.mede.some((x) => x.naam.trim())) keuze.mede = null; };
+  app.querySelectorAll("[data-mn],[data-mh],[data-mt]").forEach((el) => { el.addEventListener("change", leesMede); });
+  app.querySelector("#vorigemede")?.addEventListener("click", () => { keuze.mede = i.mede.map((x) => ({ ...x })); toonStart(); });
+  app.querySelector("#oefen").onclick = () => {
+    const l = [keuze.lussen[0] || "P"], r = { id: Date.now(), datum: new Date().toISOString(), lussen: l, tee: "geel", tabel: "heren", hcp: i.hcp, baanhcp: baanHcp(baan, i.hcp, l, "geel", "heren"), holes: {}, af: false, oefen: true };
+    zetOefening(r); location.hash = `#ronde/${r.id}/${l[0]}1`;
+  };
   app.querySelector("#begin").onclick = () => {
-    const r = { id: Date.now(), datum: new Date().toISOString(), lussen: [...keuze.lussen], tee: i.tee, tabel: i.tabel, hcp: i.hcp, baanhcp: bh, holes: {}, af: false, ...(i.snel ? { snel: true } : {}) };
+    leesMede(); const mede = keuze.mede ? maakSpelers(baan, keuze.mede, keuze.lussen, i.tee) : [];
+    if (mede.length) { i.mede = mede.map(({ naam, hcp, tabel }) => ({ naam, hcp, tabel })); raakInstellingen(); } keuze.mede = null;
+    const r = { id: Date.now(), datum: new Date().toISOString(), lussen: [...keuze.lussen], tee: i.tee, tabel: i.tabel, hcp: i.hcp, baanhcp: bh, holes: {}, af: false, ...(i.snel ? { snel: true } : {}), ...(mede.length ? { mede } : {}) };
     staat.rondes.push(r); raak(r);
     navigator.storage?.persist?.();
     location.hash = `#ronde/${r.id}/${r.lussen[0]}1`;
@@ -90,21 +101,27 @@ function toonHole(id, ref) {
       <a class="pijl" ${nr ? `href="#ronde/${id}/${holes[nr - 1].ref}"` : 'aria-disabled="true"'} aria-label="Vorige hole">‹</a>
       <div><h1>${baan.lussen[hole.lus]} ${hole.nr}</h1><p>Par ${hole.par}, ${hole.lengte[r.tee]} m, SI ${strokeIndex(hole, r.lussen)}, ${krijgt === 1 ? "1 slag" : krijgt + " slagen"} mee</p></div>
       <a class="pijl" ${nr < holes.length - 1 ? `href="#ronde/${id}/${holes[nr + 1].ref}"` : 'aria-disabled="true"'} aria-label="Volgende hole">›</a></header>
-    <div class="speel"><div class="links"><div id="richt"></div><div id="meters"></div>${staat.notities?.[ref]?.tekst ? `<p class="notitie">${esc(staat.notities[ref].tekst)}</p>` : ""}<div id="kaart"></div>
+    <div class="speel"><div class="links"><div id="oefenvak"></div><div id="richt"></div><div id="meters"></div>${staat.notities?.[ref]?.tekst ? `<p class="notitie">${esc(staat.notities[ref].tekst)}</p>` : ""}<div id="kaart"></div>
       <div class="wissel" role="group" aria-label="Tikken op de kaart"><button data-modus="doel" aria-pressed="true">Tik = richtpunt</button><button data-modus="slag" aria-pressed="false">Tik = vergeten slag</button></div></div>
     <div class="rechts"><div id="clubs" class="clubs" role="group" aria-label="Club"></div>
       <button class="hoofd groot" id="slag"></button><div id="slagen"></div>
-      <section class="blok" id="greenblok"></section>
+      <section class="blok" id="greenblok"></section><div id="mede"></div>
       <div class="knoppen"><a class="knop" href="#regels/${r.id}/${ref}">Regelhulp</a><button id="naarsnel">Snelle invoer</button><button data-zon>Zonstand</button><a class="knop" href="#kaart/${id}">Scorekaart</a><a class="knop" href="#start">Naar begin</a></div></div></div>`;
   const $ = (s) => app.querySelector(s);
   $("#richt").innerHTML = richtBlok(baan, r, hole);
+  $("#mede").innerHTML = medeBlok(baan, r, hole); koppelMede($("#mede"), baan, r, hole);
+  if (r.oefen) { if (!hs.slagen.length) r.oefenBal = null; gps.doeAlsof(hs.slagen.at(-1)?.p || hole.lijn[0]); } else gps.doeAlsof(null);
   $("#naarsnel").onclick = () => { r.snel = true; raak(r); toon(); };
 
   const op = () => { const g = gps.nu(); return g && afstand(g.p, hole.midden) < 1500 ? g : null; };
   const advies = () => {
     const p = op()?.p || (hs.slagen.length ? null : hole.lijn[0]);
     if (!p) return null;
-    const a = clubAdvies(baan, hole, p, profielen, !hs.slagen.length);
+    // wind verwerken: tegen de wind in komen al je clubs minder ver
+    const wind = speeltAls(p, hole.midden), nuProf = wind === 1 ? profielen : profielen.map((x) => (x.normaal ? { ...x, normaal: x.normaal / wind } : x));
+    const a = clubAdvies(baan, hole, p, nuProf, !hs.slagen.length);
+    if (a) a.als = a.d * wind;
+    if (a && hs.slagen.length && a.als < 115) { const w = wedgeKeuze(wedges(staat.clubs, alleSlagen(baan, rondes()), staat.range || []), profielen, a.als); if (w) return { ...a, club: w.club, normaal: w.meters, swing: w.swing, half: w.swing !== "vol" }; }
     if (!hs.slagen.length && hole.par > 3 && a) {   // op de tee: de club die je hier meestal pakt, anders de driver
       const eerder = rondes().filter((x) => x !== r).map((x) => x.holes[ref]?.slagen[0]?.club).find((c) => clubs.some((k) => k.id === c));
       const c = clubs.find((k) => k.id === eerder);
@@ -112,7 +129,7 @@ function toonHole(id, ref) {
     }
     // green buiten bereik, of afslaan op een par 4 of 5: dezelfde keuze als in je rustige plan
     if (a && !a.half && (hs.slagen.length ? a.d > 170 && a.gevaar !== undefined : hole.par > 3)) {
-      const k = kiesClub(baan, hole, p, profielen, !hs.slagen.length, hole.par + krijgt - 2 - hs.slagen.length);
+      const k = kiesClub(baan, hole, p, nuProf, !hs.slagen.length, hole.par + krijgt - 2 - hs.slagen.length);
       if (k) return { ...a, club: k.club, normaal: k.meters, doel: k.doel, rustig: true, gevaar: [...(k.water >= 0.15 ? [`${m(k.water * 100)}% kans op water`] : []), ...(k.misWater ? ["een misser belandt in het water"] : [])] };
     }
     return a;
@@ -122,9 +139,12 @@ function toonHole(id, ref) {
 
   function tekenLive() {
     const g = op(), los = gps.nu(), a = advies(), p = g?.p || (hs.slagen.length ? hs.slagen.at(-1).p : hole.lijn[0]), d = greenAfstanden(p, hole);
+    $("#oefenvak").innerHTML = oefenBlok(baan, r, hole, hs);
+    if ($("#loop")) $("#loop").onclick = () => { const b = r.oefenBal; r.oefenBal = null; gps.doeAlsof(b); };
     $("#meters").innerHTML = `<div class="meters"><div><small>voor</small>${m(d.voor)}</div><div class="midden"><small>midden</small>${m(d.midden)}</div><div><small>achter</small>${m(d.achter)}</div></div>
       <p class="gps">${g ? `GPS op ${m(g.n)} m nauwkeurig` : gps.fout ? esc(gps.fout) : los ? "Je bent niet op de baan. Afstanden vanaf je laatste punt." : "GPS zoeken…"}${windTekst(p, huidigDoel(p, club())) ? `<br>${windTekst(p, huidigDoel(p, club()))}` : ""}</p>
-      ${a ? `<p class="advies"><b>${esc(a.club.naam)}</b> ${a.gewoonte ? "als afslag" : a.rustig ? `voor je rustige plan, ongeveer ${m(a.normaal)} m` : a.half ? "met een halve swing" : `gaat bij jou ongeveer ${m(a.normaal)} m`}${a.gevaar.length ? `. <span class="let">Let op: ${a.gevaar.join(", ")}</span>` : ""}</p>` : ""}`;
+      ${a?.als && Math.abs(a.als - a.d) >= 3 && a.d < 260 ? `<p class="speelt">Speelt door de wind als <b>${m(a.als)} m</b></p>` : ""}
+      ${a ? `<p class="advies"><b>${esc(a.club.naam)}</b> ${a.gewoonte ? "als afslag" : a.rustig ? `voor je rustige plan, ongeveer ${m(a.normaal)} m` : a.swing ? `${SWINGS[a.swing][0].toLowerCase()}, bij jou ongeveer ${m(a.normaal)} m` : a.half ? "met een kort slagje" : `gaat bij jou ongeveer ${m(a.normaal)} m`}${a.gevaar.length ? `. <span class="let">Let op: ${a.gevaar.join(", ")}</span>` : ""}</p>` : ""}`;
     const k = holeSvg(baan, hole, { slagen: hs.slagen, green: hs.green, vlag: hs.vlag, ik: g?.p, doel: hs.klaar ? null : huidigDoel(p, club()) });
     $("#kaart").innerHTML = k.html;
     $("#kaart svg").onclick = (e) => {
@@ -138,9 +158,11 @@ function toonHole(id, ref) {
   }
 
   function voegToe(p, n) {
-    const c = club(), eerste = !hs.slagen.length, s = { club: c, p, n, t: Date.now(), lie: liggingVan(baan, hole, p, eerste), doel: huidigDoel(p, c), straf: 0, half: false };
+    const c = club(), eerste = !hs.slagen.length, s = { club: c, p, n, t: Date.now(), lie: liggingVan(baan, hole, p, eerste), doel: huidigDoel(p, c), straf: 0, half: false }, raad = n != null ? advies() : null;
+    if (raad?.swing && raad.swing !== "vol" && raad.club.id === c) s.half = raad.swing;
     if (n == null) s.kaart = true;
     hs.slagen.push(s); raak(r);
+    if (r.oefen) r.oefenBal = nepSlag(baan, hole, p, s.doel, (s.half && raad ? raad.normaal : profielen.find((x) => x.club.id === c)?.normaal) || 180);
     gekozen = null; doel = null;
     tekenAlles();
     const vorige = hs.slagen.at(-2), zelfde = vorige && afstand(vorige.p, p) < 3;
@@ -148,14 +170,14 @@ function toonHole(id, ref) {
   }
 
   function tekenSlagen() {
-    $("#slagen").innerHTML = hs.slagen.length ? `<ol class="slagen">${slagDetails(hole, hs).map((s) => { const c = staat.clubs.find((x) => x.id === s.club); return `<li><button class="slagregel" data-open="${s.i}" aria-expanded="${open === s.i}"><b>${s.i + 1}</b><span>${esc(c?.naam || "?")}<small>${LIGGING[s.lie] || ""}${s.half ? ", halve swing" : ""}${s.straf ? `, ${s.straf} straf` : ""}</small></span><em>${s.afstand != null ? m(s.afstand) + " m" : ""}<small>${s.dwars != null && Math.abs(s.dwars) >= 3 ? `${m(Math.abs(s.dwars))} m ${s.dwars < 0 ? "links" : "rechts"}` : s.dwars != null ? "op de lijn" : ""}</small></em></button>
+    $("#slagen").innerHTML = hs.slagen.length ? `<ol class="slagen">${slagDetails(hole, hs).map((s) => { const c = staat.clubs.find((x) => x.id === s.club); return `<li><button class="slagregel" data-open="${s.i}" aria-expanded="${open === s.i}"><b>${s.i + 1}</b><span>${esc(c?.naam || "?")}<small>${LIGGING[s.lie] || ""}${s.half ? `, ${SWINGS[soortSwing(s)][0].toLowerCase()}` : ""}${s.straf ? `, ${s.straf} straf` : ""}</small></span><em>${s.afstand != null ? m(s.afstand) + " m" : ""}<small>${s.dwars != null && Math.abs(s.dwars) >= 3 ? `${m(Math.abs(s.dwars))} m ${s.dwars < 0 ? "links" : "rechts"}` : s.dwars != null ? "op de lijn" : ""}</small></em></button>
       ${open === s.i ? `<div class="bewerk"><label>Club <select data-v="club">${clubs.map((x) => `<option value="${esc(x.id)}" ${x.id === s.club ? "selected" : ""}>${esc(x.naam)}</option>`).join("")}</select></label>
         <label>Ligging <select data-v="lie">${Object.entries(LIGGING).filter(([k]) => k !== "green").map(([k, v]) => `<option value="${k}" ${k === s.lie ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         <label>Strafslagen na deze slag <select data-v="straf">${[...new Set([0, 1, 2, s.straf || 0])].map((x) => `<option ${x === (s.straf || 0) ? "selected" : ""}>${x}</option>`).join("")}</select></label>
-        <label class="vink"><input type="checkbox" data-v="half" ${s.half ? "checked" : ""}> Bewust een halve swing</label>
+        <label>Swing <select data-v="half">${Object.entries(SWINGS).map(([k, [t]]) => `<option value="${k}" ${k === soortSwing(s) ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <button class="rood" data-wis="${s.i}">Slag verwijderen</button></div>` : ""}</li>`; }).join("")}</ol>` : "";
     klik("[data-open]", (el) => { const i = Number(el.dataset.open); open = open === i ? null : i; tekenSlagen(); });
-    app.querySelectorAll("[data-v]").forEach((el) => { el.onchange = () => { const v = el.dataset.v; hs.slagen[open][v] = v === "half" ? el.checked : v === "straf" ? Number(el.value) : el.value; raak(r); tekenAlles(); }; });
+    app.querySelectorAll("[data-v]").forEach((el) => { el.onchange = () => { const v = el.dataset.v; hs.slagen[open][v] = v === "half" ? (el.value === "vol" ? false : el.value) : v === "straf" ? Number(el.value) : el.value; raak(r); tekenAlles(); }; });
     klik("[data-wis]", (el) => { hs.slagen.splice(Number(el.dataset.wis), 1); open = null; raak(r); tekenAlles(); });
   }
 
@@ -194,7 +216,7 @@ function toonHole(id, ref) {
   };
   gps.start(tekenLive);
   haalWind(() => { if (location.hash.startsWith(`#ronde/${id}`) && $("#meters")) tekenLive(); });
-  ruimOp = () => gps.stop(tekenLive);
+  ruimOp = () => { gps.stop(tekenLive); gps.doeAlsof(null); };
   tekenAlles();
 }
 
@@ -208,8 +230,8 @@ function toonKaart(id) {
     <div class="tabelrol"><table class="score"><thead><tr><th>Hole<th>Par<th>SI<th>Mee<th>Score<th>Putts<th>Punten<th>Match</tr></thead><tbody>${s.rijen.map((x) => `<tr><th><a href="#ronde/${id}/${x.hole.ref}"><i class="lus ${x.hole.lus}">${x.hole.nr}</i></a><td>${x.hole.par}<td>${strokeIndex(x.hole, r.lussen)}<td>${x.krijgt}<td><b>${x.klaar ? x.score ?? "–" : ""}</b><td>${x.klaar ? x.hs.putts ?? "" : ""}<td>${x.punten ?? ""}<td>${uit(x)}</tr>`).join("")}</tbody></table></div>
     ${s.gespeeld ? `<p>Matchplay tegen je eigen gemiddelde: <b>${matchTekst(mp)}</b>${s.gespeeld < s.rijen.length ? ` na ${s.gespeeld} holes` : ""}. <span class="uitleg">In de kolom Match is + gewonnen en − verloren. Het telt tegen je gemiddelde uit eerdere rondes. Een hole die je nog niet kende, telt tegen de score voor 2 punten.</span></p>` : ""}
     ${sd != null ? `<p>Dagresultaat ${r.sd != null ? "" : "ongeveer "}<b>${sd.toFixed(1).replace(".", ",")}</b>. <span class="uitleg">${r.sd != null ? "Overgenomen uit golf.nl." : `Lager dan je handicap${r.hcp != null ? ` (${String(r.hcp).replace(".", ",")})` : ""} is een goede ronde. golf.nl bepaalt de officiële waarde.`}</span></p>` : ""}
-    <p class="uitleg">Tik op een hole om hem te bekijken of te verbeteren. Je kunt deze scores overnemen in golf.nl.</p>
-    <div class="knoppen">${s.gespeeld ? `<a class="knop" href="#verslag/${id}">Verslag</a>` : ""}${teDoen(baan, r).length ? `<a class="knop" href="#nalopen/${id}">Ronde nalopen</a>` : ""}${heeftFilm(r) ? `<a class="knop" href="#film/${id}">Terugkijken</a>` : ""}</div>
+    ${medeStand(baan, r)}<p class="uitleg">Tik op een hole om hem te bekijken of te verbeteren. </p>
+    <div class="knoppen">${s.gespeeld ? `<a class="knop" href="#verslag/${id}">Verslag</a>` : ""}${s.gespeeld && !r.oefen ? `<a class="knop" href="#overnemen/${id}">Overnemen in golf.nl</a>` : ""}${teDoen(baan, r).length ? `<a class="knop" href="#nalopen/${id}">Ronde nalopen</a>` : ""}${heeftFilm(r) ? `<a class="knop" href="#film/${id}">Terugkijken</a>` : ""}</div>
     <div class="knoppen">${r.af ? `<button id="af">Ronde heropenen</button>` : `<button class="hoofd" id="af">Ronde afronden</button>`}<button class="rood" id="weg">Ronde verwijderen</button></div>`;
   app.querySelector("#af").onclick = () => { r.af = !r.af; raak(r); autoSync(); r.af ? (location.hash = `#verslag/${id}`) : toonKaart(id); };
   app.querySelector("#weg").onclick = () => {
@@ -271,7 +293,7 @@ function toon() {
   const [pagina, a, b] = location.hash.slice(1).split("/");
   document.querySelectorAll("#tabs a").forEach((t) => t.toggleAttribute("aria-current", t.dataset.tab === (["analyse", "meer"].includes(pagina) ? pagina : ["verloop", "watals", "prestaties", "seizoen"].includes(pagina) ? "analyse" : "start")));
   document.body.dataset.pagina = pagina || "start";
-  ({ ronde: () => toonHole(a, b), kaart: () => toonKaart(a), analyse: () => toonAnalyse(app, baan), boek: () => toonBoek(app, baan, a), nalopen: () => toonNalopen(app, baan, a), verslag: () => toonVerslag(app, baan, a), oud: () => toonOud(app, baan), range: () => toonRange(app, baan), plannen: () => toonPlannen(app, baan), verloop: () => toonVerloop(app, baan), watals: () => toonAls(app, baan), prestaties: () => toonPrestaties(app, baan), seizoen: () => toonSeizoen(app, baan, a), regels: () => toonRegels(app, baan, a, b), lessen: () => toonLessen(app), hulp: () => toonHulp(app), winter: () => toonWinter(app, baan), puttspel: () => toonPutt(app), weer: () => toonWeer(app), film: () => { ruimOp = toonFilm(app, baan, a) || ruimOp; }, meer: toonMeer }[pagina] || toonStart)();
+  ({ ronde: () => toonHole(a, b), kaart: () => toonKaart(a), analyse: () => toonAnalyse(app, baan), boek: () => toonBoek(app, baan, a), nalopen: () => toonNalopen(app, baan, a), verslag: () => toonVerslag(app, baan, a), oud: () => toonOud(app, baan), range: () => toonRange(app, baan), plannen: () => toonPlannen(app, baan), verloop: () => toonVerloop(app, baan), watals: () => toonAls(app, baan), prestaties: () => toonPrestaties(app, baan), seizoen: () => toonSeizoen(app, baan, a), regels: () => toonRegels(app, baan, a, b), lessen: () => toonLessen(app), hulp: () => toonHulp(app), wedges: () => toonWedges(app, baan), vooraf: () => toonVooraf(app, baan, a), overnemen: () => toonOvernemen(app, baan, a), winter: () => toonWinter(app, baan), puttspel: () => toonPutt(app), weer: () => toonWeer(app), film: () => { ruimOp = toonFilm(app, baan, a) || ruimOp; }, meer: toonMeer }[pagina] || toonStart)();
   scrollTo(0, 0);
 }
 

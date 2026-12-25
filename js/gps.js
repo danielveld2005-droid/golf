@@ -2,9 +2,13 @@ import { afstand } from "./geo.js";
 // Positie van de telefoon. Bewaart de laatste metingen, zodat een slag de nauwkeurigste recente meting krijgt.
 let id = null, metingen = [], luisteraars = new Set();
 export let fout = null;
+let nep = null;
+/** Oefenronde: een bedachte plek in plaats van je echte. null = weer gewoon GPS. */
+export function doeAlsof(p) { nep = p; luisteraars.forEach((f) => f()); }
+const nepMeting = () => ({ p: nep, n: 4, t: Date.now() });
 export function start(cb) {
   luisteraars.add(cb);
-  if (id != null) return;
+  if (id != null || nep) return;
   if (!navigator.geolocation) { fout = "Dit apparaat heeft geen locatie."; return; }
   id = navigator.geolocation.watchPosition((g) => {
     fout = null;
@@ -20,9 +24,10 @@ export function stop(cb) {
   luisteraars.delete(cb);
   if (!luisteraars.size && id != null) { navigator.geolocation.clearWatch(id); id = null; metingen = []; }
 }
-export const nu = (maxMs = 15000) => { const m = metingen.at(-1); return m && Date.now() - m.t < maxMs ? m : null; };
+export const nu = (maxMs = 15000) => { if (nep) return nepMeting(); const m = metingen.at(-1); return m && Date.now() - m.t < maxMs ? m : null; };
 /** Beste meting van de laatste paar seconden; wacht zo nodig op een verse (de telefoon kwam net uit je zak). */
 export async function nauwkeurig(wacht = 8000) {
+  if (nep) return nepMeting();
   const begin = Date.now();
   for (;;) {
     // alleen metingen vlak bij de laatste: tijdens het lopen is een oudere meting een andere plek

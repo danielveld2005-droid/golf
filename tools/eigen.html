@@ -1,13 +1,13 @@
 <!DOCTYPE html><meta charset="utf-8"><title>Gegevens voor het horloge</title><pre id="uit"></pre>
 <script type="module">
 // Rekent met dezelfde code als de telefoon: je gemiddelde, je plan en de hindernissen per hole. tools/maak_horloge.py leest de uitkomst.
-import { speelplan } from "../js/cijfers.js"; import { hindernissen } from "../js/boek.js"; import { teePunt } from "../js/geo.js"; import { alleSlagen, clubProfielen, slagenOpHole } from "../js/reken.js"; import { leeg } from "../js/opslag.js";
+import { speelplan } from "../js/cijfers.js"; import { hindernissen } from "../js/boek.js"; import { teePunt } from "../js/geo.js"; import { alleSlagen, clubProfielen, slagenOpHole } from "../js/reken.js"; import { wedges } from "../js/ronde-extra.js"; import { leeg } from "../js/opslag.js";
 try {
   const baan = await (await fetch("../data/baan.json")).json(), a = await fetch("eigen-invoer.json"), st = a.ok ? await a.json() : leeg(), rs = st.rondes.filter((r) => !r.weg), i = { ...st.instellingen, tee: "geel" }, prof = clubProfielen(st.clubs, alleSlagen(baan, rs)), uit = {};
   for (const l of "PAK") uit[l] = Array.from({ length: 9 }, (_, n) => {
     const h = baan.holes[l + (n + 1)], sc = rs.map((r) => r.holes[h.ref]).filter((x) => x?.klaar).map(slagenOpHole).filter((x) => x != null), p = speelplan(baan, h, i, prof);
     return { n: sc.length, som: sc.reduce((s, x) => s + x, 0), plan: p.stappen.map((s) => s.club.id), hinder: hindernissen(baan, h, teePunt(h, "geel")).map((x) => ({ soort: x.naam, kant: x.kant, begin: x.begin, eind: x.eind, van: x.van })) };
   });
-  document.getElementById("uit").textContent = "KLAAR" + JSON.stringify({ stempel: Math.max(0, ...rs.map((r) => Math.floor(r.id / 1000))), clubs: st.clubs.filter((c) => c.soort !== "putter").map((c) => [c.id, c.kort, c.schatting || 0]), lussen: uit }) + "EINDE";
+  document.getElementById("uit").textContent = "KLAAR" + JSON.stringify({ stempel: Math.max(0, ...rs.map((r) => Math.floor(r.id / 1000))), clubs: st.clubs.filter((c) => c.soort !== "putter").map((c) => [c.id, c.kort, c.schatting || 0]), lussen: uit, swings: wedges(st.clubs, alleSlagen(baan, rs), st.range || []).map((x) => [x.club.id, x.swing === "half" ? 2 : 1, Math.round(x.meters)]) }) + "EINDE";
 } catch (e) { document.getElementById("uit").textContent = "FOUT " + e; }
 </script>
