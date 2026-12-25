@@ -1,7 +1,7 @@
 // Rekenwerk voor speelplan, richtscore, matchplay, handicapverloop, "wat als", prestaties en seizoen. Geen scherm en geen opslag.
 import { afstand, binnen, puntOp, teePunt } from "./geo.js";
 import { baanHcp, combinatie, dagresultaat, handicapSlagen, holesVan, rondeStand, slagenOpHole, stableford } from "./reken.js";
-import { vergelijkClubs } from "./slim.js";
+import { vergelijkClubs, verwachting } from "./slim.js";
 
 const gem = (l) => (l.length ? l.reduce((s, x) => s + x, 0) / l.length : null);
 
@@ -42,21 +42,19 @@ export function slagenMee(baan, hole, i) {
   const bh = baanHcp(baan, i.hcp, [hole.lus], i.tee, i.tabel || "heren");
   return handicapSlagen(baan, [hole.lus], bh ?? Math.round(i.hcp / 2))[hole.ref];
 }
-const RUSTIG = 155;   // langere clubs vanaf het gras alleen als het anders niet past
-/** Beste club vanaf p: rustig als het kan, langer als je anders te weinig slagen overhoudt. `over` = slagen die je nog hebt tot op de green. */
-export function kiesClub(baan, hole, p, prof, eerste, over) {
+/** Beste club vanaf p: de club waarmee je de hole naar verwachting in de minste slagen uitspeelt. */
+export function kiesClub(baan, hole, p, prof, eerste, alles = prof) {
   const met = prof.filter((x) => x.normaal), d = afstand(p, hole.midden);
   if (!met.length) return null;
-  const langste = Math.max(120, ...met.map((x) => x.normaal)), kortste = [...met].sort((a, b) => a.normaal - b.normaal)[0];
+  const kortste = [...met].sort((a, b) => a.normaal - b.normaal)[0];
   if (d < kortste.normaal * 0.85) return null;
-  const grens = eerste ? Infinity : Math.max(RUSTIG, d / Math.max(1, over) + 10);
-  let kan = met.filter((x) => (eerste || x.club.soort !== "driver") && x.normaal <= grens && x.normaal <= d + 25);
+  let kan = met.filter((x) => (eerste || x.club.soort !== "driver") && x.normaal <= d + 25);
   // op een par 4 of 5 niet korter afslaan dan ijzer 7: dat wint op papier soms een fractie, maar kost je een hele slag
   if (eerste && hole.par > 3) { const lang = kan.filter((x) => x.normaal >= 145); if (lang.length) kan = lang; }
   if (!kan.length) kan = [kortste];
-  return vergelijkClubs(baan, hole, p, kan, langste)[0];
+  return vergelijkClubs(baan, hole, p, kan, verwachting(alles))[0];
 }
-/** Rustig plan voor 2 punten: twee putts, en de rest van de slagen om op de green te komen. */
+/** Plan voor 2 punten: twee putts, en de rest van de slagen om op de green te komen. */
 export function speelplan(baan, hole, i, prof) {
   const tee = teePunt(hole, i.tee), doel = hole.par + slagenMee(baan, hole, i), naarGreen = doel - 2, met = prof.filter((x) => x.normaal), stappen = [];
   if (!met.length) return null;
@@ -66,7 +64,7 @@ export function speelplan(baan, hole, i, prof) {
     const d = afstand(p, hole.midden), eerste = !stappen.length;
     if (!eerste && binnen(p, hole.green)) break;
     if (d < kortste.normaal * 0.85) { stappen.push({ club: kortste.club, meters: d, half: true, rest: 0, water: 0, bunker: 0, van: p }); break; }
-    const k = kiesClub(baan, hole, p, met, eerste, naarGreen - stappen.length), klaar = d <= k.meters + 15;
+    const k = kiesClub(baan, hole, p, met, eerste), klaar = d <= k.meters + 15;
     stappen.push({ club: k.club, meters: Math.min(k.meters, d), half: false, rest: klaar ? 0 : k.rest, water: k.water, bunker: k.bunker, misWater: k.misWater, van: p });
     if (klaar) break;
     p = puntOp(p, k.doel, k.meters);

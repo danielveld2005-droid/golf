@@ -1,4 +1,5 @@
 // Schermen om vooruit en terug te kijken: speelplannen, handicapverloop, "wat als", prestaties en seizoen.
+import { ijk } from "./slim.js";
 import { geschat, moeilijk, nodig, prestaties, seizoen, speelplan, verloop, watAls } from "./cijfers.js";
 import { holeSvg } from "./kaart.js";
 import { rondes, staat } from "./opslag.js";
@@ -7,13 +8,13 @@ import { alleSlagen, clubProfielen, verlies } from "./reken.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const k1 = (x) => (x == null ? "–" : x.toFixed(1).replace(".", ",")), m = Math.round, kort = (d) => new Date(d).toLocaleDateString("nl-NL", { day: "numeric", month: "short" });
 const lus = (h) => `<i class="lus ${h.lus}">${h.nr}</i>`, leeg = (titel) => `<header class="kop"><h1>${titel}</h1></header><section class="blok"><p>Hier is nog geen gespeelde ronde voor. Speel een ronde of voer een oude kaart in.</p><a class="knop" href="#oud">Oude kaart invoeren</a></section>`;
-const prof = (baan) => clubProfielen(staat.clubs, alleSlagen(baan, rondes()));
+const prof = (baan) => ijk(baan, rondes(), clubProfielen(staat.clubs, alleSlagen(baan, rondes())));
 
 // ---------- plan voor moeilijke holes ----------
 export function toonPlannen(app, baan) {
   const l = moeilijk(baan, rondes()).slice(0, 3), i = staat.instellingen, pr = prof(baan);
   if (!l.length) { app.innerHTML = leeg("Je moeilijkste holes"); return; }
-  app.innerHTML = `<header class="kop"><h1>Je moeilijkste holes</h1><p>Per hole een rustig plan om 2 punten te halen, vanaf tee ${esc(i.tee)}.</p></header><div class="plannen">${l.map(({ hole, n, score, punten }) => {
+  app.innerHTML = `<header class="kop"><h1>Je moeilijkste holes</h1><p>Per hole een plan om 2 punten te halen, vanaf tee ${esc(i.tee)}.</p></header><div class="plannen">${l.map(({ hole, n, score, punten }) => {
     const p = speelplan(baan, hole, i, pr);
     if (!p) return "";
     const kaart = holeSvg(baan, hole, { slagen: p.stappen.map((s) => ({ p: s.van })), green: hole.midden }).html, risico = (s) => [s.water >= 0.05 ? `${m(s.water * 100)}% kans op water` : "", s.bunker >= 0.1 ? `${m(s.bunker * 100)}% kans op een bunker` : "", s.misWater ? "een misser belandt in het water" : ""].filter(Boolean).join(", ");

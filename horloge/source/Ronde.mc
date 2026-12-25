@@ -20,6 +20,7 @@ class Ronde {
     var status = "", mee = 0;
     var voelen = false, kandidaat = null, gemist = false;   // swing zonder vastgelegde slag
     var opnemen = true;                                    // alleen in de tests uit
+    var telt = true;                                       // telt voor je handicap: dan alleen afstanden, geen clubadvies (golfregel 4.3)
     var naarScore = false;                                 // je staat al op de volgende tee
     hidden var mBeeld = -2, mGetekend = 0;
     hidden var mGevraagd = -1, mLaatsteSwing = 0;
@@ -28,6 +29,7 @@ class Ronde {
 
     function initialize() {
         voelen = Storage.getValue("voelen") == true;
+        var t0 = Storage.getValue("telt"); telt = t0 == null ? true : t0;
         var r = Storage.getValue("ronde");
         if (r != null) {
             id = r[0]; lussen = r[1]; nr = r[2]; mee = r[3];
@@ -41,6 +43,7 @@ class Ronde {
 
     function begin(l, slagenMee) {
         mee = slagenMee; Storage.setValue("mee" + l, mee);
+        telt = true; Storage.setValue("telt", true);
         id = Time.now().value(); lussen = l; nr = 0; holes = [];
         for (var i = 0; i < l.length() * 9; i++) { holes.add([0, -1, 0, [], 0, null, null]); Storage.deleteValue("h" + i); }
         bewaar();
@@ -154,6 +157,7 @@ class Ronde {
     function windTekst() {
         if (mWind == null || !vers()) { return null; }
         if (mWind[0] < 6) { return "Bijna geen wind"; }
+        if (telt) { return "Wind " + Math.round(mWind[0]).toNumber() + " km/u"; }
         var q = plek(), m = kaart()[1], r = Reken.wind(mWind[0], mWind[1], m[0] - q[0], m[1] - q[1]), s = mWind[0] * 0.38, t = "Wind " + Math.round(mWind[0]).toNumber();
         if (r[0].abs() > s) { t += r[0] > 0 ? " mee" : " tegen"; }
         if (r[1].abs() > s) { t += r[1] > 0 ? " van L" : " van R"; }
@@ -252,6 +256,7 @@ class Ronde {
             var s = holes[i][3];
             if (holes[i][4] > 0) { continue; }             // na een strafslag klopt de afstand niet
             for (var j = 0; j + 1 < s.size(); j++) {
+                if (s[j][0] < 0) { continue; }                   // club niet ingevuld
                 var c = s[j][0], w = CLUB_METERS[c] == 0 ? 190 : CLUB_METERS[c];
                 var d = meters([s[j][1] / 1000000.0d, s[j][2] / 1000000.0d], [s[j + 1][1] / 1000000.0d, s[j + 1][2] / 1000000.0d]);
                 if (d < w * 0.6 || d > w * 1.45) { continue; }   // misser, korte slag of vergeten slag
@@ -279,7 +284,7 @@ class Ronde {
     // Korte slag: [club, soort swing, meters] of null als het geen wedge is
     function korteSwing() {
         var d = afstanden(), b = null, v = 13;
-        if (d == null || hole()[3].size() == 0 || club != null) { return null; }
+        if (telt || d == null || hole()[3].size() == 0 || club != null) { return null; }
         var m = speeltAls(d[1]);
         if (m >= 115) { return null; }
         for (var i = 8; i < CLUB_METERS.size(); i++) { var w = (clubMeters(i) - m).abs(); if (w < v) { v = w; b = [i, 0, clubMeters(i)]; } }
@@ -291,15 +296,17 @@ class Ronde {
         if (k != null) { return k[0]; }
         if (hole()[3].size() == 0) { var p = eigen(nr)[2]; if (p.size() > 0) { return p[0]; } }   // afslag: de club van je plan
         var m = d == null ? 150 : speeltAls(d[1]), beste = 1, v = 9999;
-        var rustig = m > 170 && hole()[3].size() > 0;          // green buiten bereik: niet harder dan nodig, net als in je plan
+        if (hole()[3].size() > 0 && m >= 105) { var i = Math.round((m - 110) / 10.0).toNumber(); return BESTE[i < 0 ? 0 : (i >= BESTE.size() ? BESTE.size() - 1 : i)]; }
         for (var i = 1; i < CLUB_METERS.size(); i++) {
-            if (rustig && clubMeters(i) > 155) { continue; }
             var w = (clubMeters(i) - m).abs();
             if (w < v) { v = w; beste = i; }
         }
         return beste;
     }
-    function gekozen() { return club == null ? advies() : club; }
+    function gekozen() { return club == null ? (telt ? -1 : advies()) : club; }   // -1 = nog niet gekozen
+    function zetTelt(aan) { telt = aan; Storage.setValue("telt", aan); }
+    function clubOpen() { var s = hole()[3]; return s.size() > 0 && s[s.size() - 1][0] < 0; }
+    function zetClub(i) { var s = hole()[3]; if (s.size() > 0) { s[s.size() - 1][0] = i; bewaar(); } }
 
     function slag() {
         if (!vers()) { return false; }
@@ -311,7 +318,7 @@ class Ronde {
     // De gevoelde maar niet vastgelegde slag alsnog bewaren, op de plek van de swing
     function slagAchteraf() {
         var h = kaart(), q = pos; pos = [kandidaat[0], kandidaat[1]];
-        var c = club == null ? advies() : club; pos = q;
+        var c = gekozen(); pos = q;
         hole()[3].add([c, Math.round(kandidaat[0] * 1000000).toNumber(), Math.round(kandidaat[1] * 1000000).toNumber(), kwaliteit, kandidaat[2]]);
         kandidaat = null; gemist = false; club = null; bewaar();
     }
@@ -349,7 +356,7 @@ class Ronde {
         var uit = [];
         for (var i = 0; i < holes.size(); i++) {
             var h = holes[i], s = [];
-            for (var j = 0; j < h[3].size(); j++) { var q = h[3][j]; s.add([CLUB_ID[q[0]], q[1], q[2], q[3], q[4]]); }
+            for (var j = 0; j < h[3].size(); j++) { var q = h[3][j]; s.add([q[0] < 0 ? "?" : CLUB_ID[q[0]], q[1], q[2], q[3], q[4]]); }
             uit.add([h[0], h[1], h[2], s, h[4], h[5], h[6]]);
         }
         return {"horloge" => 1, "id" => id, "lussen" => lussen, "holes" => uit};

@@ -10,7 +10,7 @@ export function leesLogboek(tekst) {
     if (soort === "RONDE") uit.push({ horloge: 1, id: Number(v[0]), lussen: v[1], holes: [] });
     else if (soort === "RONDE2") uit.push({ horloge: 1, id: Number(v[0]), lussen: v[1], holes: [], heel: false });
     else if (soort === "EINDE" && r && Number(v[0]) === r.id) r.heel = true;
-    else if (soort === "H" && r) r.holes[Number(v[0])] = [Number(v[1]), Number(v[2]), Number(v[3]), (v[5] || "").split("|").filter(Boolean).map((s) => { const [c, la, lo, q, t] = s.split(",").map(Number); return [CLUBS[c], 51930000 + la, 5420000 + lo, q, r.id + t]; }).filter((s) => s[0] && s.every((x) => x === s[0] || Number.isFinite(x))), Number(v[4]) || 0, ...[v[6], v[7]].map((s) => { const q = (s || "").split(",").map(Number); return s && q.length === 2 && q.every(Number.isFinite) ? q : null; })];
+    else if (soort === "H" && r) r.holes[Number(v[0])] = [Number(v[1]), Number(v[2]), Number(v[3]), (v[5] || "").split("|").filter(Boolean).map((s) => { const [c, la, lo, q, t] = s.split(",").map(Number); return [c === -1 ? "?" : CLUBS[c], 51930000 + la, 5420000 + lo, q, r.id + t]; }).filter((s) => s[0] && s.every((x) => x === s[0] || Number.isFinite(x))), Number(v[4]) || 0, ...[v[6], v[7]].map((s) => { const q = (s || "").split(",").map(Number); return s && q.length === 2 && q.every(Number.isFinite) ? q : null; })];
     else if (soort === "HOLE" && r) r.holes[Number(v[0])] = [Number(v[1]), Number(v[2]), Number(v[3]), [], Number(v[4]) || 0];
     else if (soort === "SLAG" && r?.holes[Number(v[0])]) r.holes[Number(v[0])][3].push([v[1], ...v.slice(2).map(Number)]);
   }

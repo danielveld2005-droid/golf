@@ -116,11 +116,7 @@ class MeeView extends Ui.View {
 class MeeDelegate extends Ui.BehaviorDelegate {
     hidden var v;
     function initialize(view) { BehaviorDelegate.initialize(); v = view; }
-    hidden function start() {
-        gR.begin(v.l, v.n); tril(1);
-        Ui.popView(Ui.SLIDE_IMMEDIATE);
-        Ui.switchToView(new HoleView(), new HoleDelegate(), Ui.SLIDE_LEFT);
-    }
+    hidden function start() { var k = new KeuzeView("Telt voor handicap?", ["Ja, geen advies", "Nee, met advies"], 1, -1); Ui.switchToView(k, new TeltDelegate(k, v.l, v.n), Ui.SLIDE_LEFT); }
     function onTap(e) {
         var c = e.getCoordinates();
         if (c[1] >= 168) { start(); return true; }
@@ -131,12 +127,24 @@ class MeeDelegate extends Ui.BehaviorDelegate {
     }
     function onKey(e) { if (e.getKey() == Ui.KEY_ENTER) { start(); return true; } return false; }
 }
-class ClubDelegate extends Ui.BehaviorDelegate {
-    hidden var v;
-    function initialize(view) { BehaviorDelegate.initialize(); v = view; }
+class TeltDelegate extends Ui.BehaviorDelegate {
+    hidden var v, l, n;
+    function initialize(view, lussen, mee) { BehaviorDelegate.initialize(); v = view; l = lussen; n = mee; }
     function onTap(e) {
         var i = v.raak(e.getCoordinates());
-        if (i >= 0) { gR.club = i; tril(1); Ui.popView(Ui.SLIDE_DOWN); }
+        if (i < 0) { return true; }
+        gR.begin(l, n); gR.zetTelt(i == 0); tril(1);
+        Ui.popView(Ui.SLIDE_IMMEDIATE);
+        Ui.switchToView(new HoleView(), new HoleDelegate(), Ui.SLIDE_LEFT);
+        return true;
+    }
+}
+class ClubDelegate extends Ui.BehaviorDelegate {
+    hidden var v, achteraf;                                // achteraf: club bij de slag die net is vastgelegd
+    function initialize(view, na) { BehaviorDelegate.initialize(); v = view; achteraf = na; }
+    function onTap(e) {
+        var i = v.raak(e.getCoordinates());
+        if (i >= 0) { if (achteraf) { gR.zetClub(i); } else { gR.club = i; } tril(1); Ui.popView(Ui.SLIDE_DOWN); }
         return true;
     }
 }
@@ -146,7 +154,7 @@ class HoleView extends Ui.View {
     function initialize() { View.initialize(); }
     function onUpdate(dc) {
         if (gR.naarScore) { gR.naarScore = false; Ui.pushView(new ScoreView(), new ScoreDelegate(), Ui.SLIDE_LEFT); return; }
-        var h = gR.kaart(), d = gR.afstanden(), c = gR.gekozen(), n = gR.hole()[3].size(), cm = gR.clubMeters(c);
+        var h = gR.kaart(), d = gR.afstanden(), c = gR.gekozen(), n = gR.hole()[3].size(), cm = c < 0 ? 0 : gR.clubMeters(c);
         dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_WHITE); dc.clear();
         dc.setColor(gR.lus().equals("P") ? 0x005500 : (gR.lus().equals("A") ? 0xAA0000 : 0x5500AA), Gfx.COLOR_TRANSPARENT);
         dc.fillRectangle(0, 0, 240, 42);
@@ -160,11 +168,11 @@ class HoleView extends Ui.View {
             dc.drawText(32, 76, Gfx.FONT_SMALL, d[0].toString(), MID);
             dc.drawText(208, 76, Gfx.FONT_SMALL, d[2].toString(), MID);
         }
-        var s = gR.sindsSlag(), k = gR.korteSwing(), als = d == null ? 0 : gR.speeltAls(d[1]), onder = d != null && d[1] < 260 && (als - d[1]).abs() > 3 ? "speelt als " + als + " m" : s != null ? "vorige slag " + s + " m" : (n == 0 ? "2 pt = " + gR.twee(gR.nr) : "");
+        var s = gR.sindsSlag(), k = gR.korteSwing(), als = d == null ? 0 : gR.speeltAls(d[1]), onder = !gR.telt && d != null && d[1] < 260 && (als - d[1]).abs() > 3 ? "speelt als " + als + " m" : s != null ? "vorige slag " + s + " m" : (n == 0 ? "2 pt = " + gR.twee(gR.nr) : "");
         dc.drawText(120, 112, Gfx.FONT_XTINY, onder, MID);
         dc.setColor(0xAAAAAA, Gfx.COLOR_TRANSPARENT); dc.fillRoundedRectangle(20, 124, 200, 38, 8);
         dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT);
-        dc.drawText(120, 142, Gfx.FONT_SMALL, k != null && k[1] > 0 ? CLUB_NAAM[c] + (k[1] == 2 ? " half  " : " 3/4  ") + k[2] + " m" : "Club " + CLUB_NAAM[c] + (cm > 0 ? "  " + cm + " m" : ""), MID);
+        dc.drawText(120, 142, Gfx.FONT_SMALL, k != null && k[1] > 0 ? CLUB_NAAM[c] + (k[1] == 2 ? " half  " : " 3/4  ") + k[2] + " m" : "Club " + (c < 0 ? "kiezen" : CLUB_NAAM[c]) + (cm > 0 ? "  " + cm + " m" : ""), MID);
         dc.setColor(gR.vers() ? GEEL : 0xAAAAAA, Gfx.COLOR_TRANSPARENT); dc.fillRectangle(0, 168, 240, 72);
         dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_TRANSPARENT);
         if (gR.gemist) { dc.drawText(120, 186, Gfx.FONT_XTINY, "Slag vergeten?", MID); dc.drawText(120, 209, Gfx.FONT_XTINY, "Tik = toevoegen", MID); }
@@ -174,14 +182,16 @@ class HoleView extends Ui.View {
 class HoleDelegate extends Ui.BehaviorDelegate {
     function initialize() { BehaviorDelegate.initialize(); }
     hidden function slag() {
-        if (gR.gemist) { gR.slagAchteraf(); tril(1); Ui.requestUpdate(); return; }
-        tril(gR.slag() ? 1 : 2); Ui.requestUpdate();
+        if (gR.gemist) { gR.slagAchteraf(); tril(1); vraagClub(); Ui.requestUpdate(); return; }
+        var ok = gR.slag(); tril(ok ? 1 : 2); if (ok) { vraagClub(); } Ui.requestUpdate();
     }
+    // de plek staat al vast; de club mag je daarna rustig kiezen, of later op je telefoon
+    hidden function vraagClub() { if (gR.clubOpen()) { var v = new KeuzeView("Welke club?", CLUB_NAAM, 4, -1); Ui.pushView(v, new ClubDelegate(v, true), Ui.SLIDE_UP); } }
     hidden function naarScore() { Ui.pushView(new ScoreView(), new ScoreDelegate(), Ui.SLIDE_LEFT); }
     function onTap(e) {
         var y = e.getCoordinates()[1];
         if (y >= 166) { slag(); }
-        else if (y >= 118) { var v = new KeuzeView("Club", CLUB_NAAM, 4, gR.gekozen()); Ui.pushView(v, new ClubDelegate(v), Ui.SLIDE_UP); }
+        else if (y >= 118) { var v = new KeuzeView("Club", CLUB_NAAM, 4, gR.gekozen()); Ui.pushView(v, new ClubDelegate(v, false), Ui.SLIDE_UP); }
         else { Ui.pushView(new InfoView(), new InfoDelegate(), Ui.SLIDE_DOWN); }
         return true;
     }

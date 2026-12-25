@@ -1,4 +1,5 @@
 // Schermen voor in de baan: richtscore, snelle invoer, regelhulp en lesnotities.
+import { ijk } from "./slim.js";
 import { matchplay, matchTekst, richtscore, speelplan } from "./cijfers.js";
 import { koppelMede, medeBlok } from "./ronde-extra.js";
 import { bewaar, raak, raakLes, ronde, rondes, staat } from "./opslag.js";
@@ -11,9 +12,9 @@ export const planTekst = (p) => p.stappen.map((s) => (s.half ? `kort slagje ${es
 /** Bovenaan elke hole: waar je op mikt, wat je normaal slaat en hoe je ervoor staat. */
 export function richtBlok(baan, r, hole) {
   const alle = rondes(), q = richtscore(baan, r, hole, alle), m = matchplay(baan, r, alle), t = m.rijen.find((x) => x.hole === hole);
-  const plan = speelplan(baan, hole, { ...staat.instellingen, tee: r.tee }, clubProfielen(staat.clubs, alleSlagen(baan, alle)));
+  const plan = speelplan(baan, hole, { ...staat.instellingen, tee: r.tee }, ijk(baan, alle, clubProfielen(staat.clubs, alleSlagen(baan, alle))));
   return `<div class="richt"><p><strong>${q.twee}</strong> slagen is 2 punten. ${q.n ? `Jij slaat hier gemiddeld <b>${k1(q.gem)}</b> (${q.n} ${q.n === 1 ? "ronde" : "rondes"}).` : "Je speelt deze hole voor het eerst."}</p>
-    <details><summary>Plan en matchplay</summary>${plan ? `<p><b>Rustig plan:</b> ${planTekst(plan)}, dan twee putts.</p>` : ""}<p><b>Tegen je gemiddelde:</b> ${m.gespeeld ? `je staat ${matchTekst(m)} na ${m.gespeeld} ${m.gespeeld === 1 ? "hole" : "holes"}.` : "je begint gelijk."} Deze hole win je met ${t.tegen - 1} of minder.</p></details></div>`;
+    <details><summary>Plan en matchplay</summary>${plan ? `<p><b>Plan van tevoren:</b> ${planTekst(plan)}, dan twee putts.</p>` : ""}<p><b>Tegen je gemiddelde:</b> ${m.gespeeld ? `je staat ${matchTekst(m)} na ${m.gespeeld} ${m.gespeeld === 1 ? "hole" : "holes"}.` : "je begint gelijk."} Deze hole win je met ${t.tegen - 1} of minder.</p></details></div>`;
 }
 
 // ---------- snelle invoer ----------

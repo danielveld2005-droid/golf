@@ -11,7 +11,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const k1 = (x) => (x == null ? "–" : x.toFixed(1).replace(".", ",")), m = Math.round;
 
 // ---------- nalopen ----------
-export const teDoen = (baan, r) => holesVan(baan, r.lussen).filter((h) => { const hs = r.holes[h.ref]; return hs?.klaar && hs.slagen.length && !hs.green && !hs.nagelopen && !hs.streep; });
+export const teDoen = (baan, r) => holesVan(baan, r.lussen).filter((h) => { const hs = r.holes[h.ref]; return hs?.klaar && hs.slagen.length && (!hs.green || hs.slagen.some((s) => s.club === "?")) && !hs.nagelopen && !hs.streep; });
 export function toonNalopen(app, baan, id) {
   const r = ronde(id);
   if (!r) return (location.hash = "#start");
@@ -25,7 +25,7 @@ export function toonNalopen(app, baan, id) {
     app.innerHTML = `<header class="holekop ${h.lus}"><div><h1>${baan.lussen[h.lus]} ${h.nr}</h1><p>Nog ${lijst.length} ${lijst.length === 1 ? "hole" : "holes"} na te lopen, score ${slagenOpHole(hs)}, ${hs.putts} putts</p></div></header>
       <div class="speel"><div class="links">${holeSvg(baan, h, { slagen: hs.slagen, green: hs.green, vlag: hs.vlag }).html}</div><div class="rechts">
       <section class="blok"><h2>Waar lag je bal op de green?</h2><div id="g">${g.html}</div><p class="uitleg">Tik op de tekening. De onderkant is de kant waar je vandaan kwam.</p></section>
-      <section class="blok"><h2>Kloppen deze slagen?</h2><ol class="na">${hs.slagen.map((s, i) => `<li><b>${i + 1}</b><select data-i="${i}" data-v="club" aria-label="Club slag ${i + 1}">${clubs.map((c) => `<option value="${esc(c.id)}" ${c.id === s.club ? "selected" : ""}>${esc(c.naam)}</option>`).join("")}</select><select data-i="${i}" data-v="lie" aria-label="Ligging slag ${i + 1}">${Object.entries(LIGGING).filter(([k]) => k !== "green").map(([k, v]) => `<option value="${k}" ${k === s.lie ? "selected" : ""}>${v}</option>`).join("")}</select></li>`).join("")}</ol></section>
+      <section class="blok"><h2>Kloppen deze slagen?</h2><ol class="na">${hs.slagen.map((s, i) => `<li><b>${i + 1}</b><select data-i="${i}" data-v="club" aria-label="Club slag ${i + 1}">${s.club === "?" ? `<option value="?" selected>Kies je club</option>` : ""}${clubs.map((c) => `<option value="${esc(c.id)}" ${c.id === s.club ? "selected" : ""}>${esc(c.naam)}</option>`).join("")}</select><select data-i="${i}" data-v="lie" aria-label="Ligging slag ${i + 1}">${Object.entries(LIGGING).filter(([k]) => k !== "green").map(([k, v]) => `<option value="${k}" ${k === s.lie ? "selected" : ""}>${v}</option>`).join("")}</select></li>`).join("")}</ol></section>
       <div class="knoppen"><button class="hoofd" id="verder">${hs.green ? "Klopt, volgende" : "Weet ik niet meer, volgende"}</button><a class="knop" href="#kaart/${id}">Stoppen</a></div></div></div>`;
     app.querySelector("#g svg").onclick = (e) => { hs.green = tikPunt(e.currentTarget, e, g.b); raak(r); const y = scrollY; teken(); scrollTo(0, y); };
     app.querySelectorAll("[data-v]").forEach((el) => { el.onchange = () => { hs.slagen[el.dataset.i][el.dataset.v] = el.value; raak(r); }; });
@@ -51,12 +51,12 @@ export function toonVerslag(app, baan, id) {
   app.innerHTML = `<header class="kop"><h1>Verslag van je ronde</h1><p>${new Date(r.datum).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" })}, ${r.lussen.map((l) => baan.lussen[l]).join(" + ")}</p></header>
     <div class="cijfers"><div><strong>${v.s.punten}</strong>punten</div><div><strong>${v.s.slagen ?? "–"}</strong>slagen</div>${dag != null ? `<div><strong>${k1(dag)}</strong>dagresultaat${r.sd != null ? "" : " (indicatie)"}</div>` : ""}</div>
     ${nieuw.length ? `<p class="mijlpaal"><b>Nieuw gehaald:</b> ${nieuw.join(", ")}. <a href="#prestaties">Alle prestaties</a></p>` : ""}
-    ${open ? `<a class="verder" href="#nalopen/${id}"><b>Loop je ronde na</b><span>Bij ${open} ${open === 1 ? "hole" : "holes"} mist je plek op de green</span></a>` : ""}
+    ${open ? `<a class="verder" href="#nalopen/${id}"><b>Loop je ronde na</b><span>Bij ${open} ${open === 1 ? "hole" : "holes"} mist je plek op de green of een club</span></a>` : ""}
     ${verschil == null ? "" : `<p class="let-op">${Math.abs(verschil) < 1.5 ? "Dit was ongeveer jouw gemiddelde ronde." : verschil > 0 ? `Beter dan gemiddeld: ${k1(verschil)} punten meer per 18 holes.` : `Minder dan gemiddeld: ${k1(-verschil)} punten minder per 18 holes.`}</p>`}
     <section class="blok"><h2>Je beste holes</h2>${v.beste.length ? `<ul class="uitslag">${v.beste.map(naam).join("")}</ul>` : `<p class="uitleg">Geen hole met drie punten of meer.</p>`}</section>
     <section class="blok"><h2>Hier liet je punten liggen</h2>${v.lastig.length ? `<ul class="uitslag">${v.lastig.map(naam).join("")}</ul>` : `<p>Nergens minder dan twee punten. Sterk.</p>`}${v.verlies.length ? `<p>${v.verlies.map((x) => `${x.naam}: ${x.n}`).join(", ")} <span class="uitleg">(verloren slagen)</span></p>` : ""}</section>
     ${v.top ? `<section class="blok"><h2>Voor de volgende keer: ${v.top.naam.toLowerCase()}</h2><p>Hier verloor je de meeste slagen: ${v.top.n}.${v.topEerder != null ? ` In je andere rondes gemiddeld ${k1(v.topEerder)} per 18 holes.` : ""}</p><p><b>${oef[0]}.</b> ${oef[1]}</p></section>` : ""}
-    <div class="knoppen"><a class="knop" href="#kaart/${id}">Scorekaart</a><a class="knop" href="#analyse">Analyse</a></div>`;
+    <div class="knoppen"><a class="knop" href="#kaart/${id}">Scorekaart</a><a class="knop" href="#analyse">Analyse</a>${Object.values(r.holes).some((h) => h.slagen.length) ? `<a class="knop" href="#controle">Klopt het advies?</a>` : ""}</div>`;
 }
 
 // ---------- oude kaart ----------

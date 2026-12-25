@@ -4,7 +4,15 @@ export const xy = (p, o) => [(p[1] - o[1]) * R * Math.cos((o[0] * Math.PI) / 180
 export const vanXy = ([x, y], o) => [o[0] + y / R, o[1] + x / (R * Math.cos((o[0] * Math.PI) / 180))];
 export const afstand = (a, b) => Math.hypot(...xy(b, a));
 
+const vakken = new WeakMap();
+/** Kleinste rechthoek om een vlak: [zuid, west, noord, oost]. */
+export function vak(ring) {
+  let v = vakken.get(ring);
+  if (!v) { v = [Infinity, Infinity, -Infinity, -Infinity]; for (const [a, b] of ring) { if (a < v[0]) v[0] = a; if (b < v[1]) v[1] = b; if (a > v[2]) v[2] = a; if (b > v[3]) v[3] = b; } vakken.set(ring, v); }
+  return v;
+}
 export function binnen(p, ring) {
+  const v = vak(ring); if (p[0] < v[0] || p[0] > v[2] || p[1] < v[1] || p[1] > v[3]) return false;   // scheelt veel rekenwerk
   let r = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [a, b] = ring[i], [c, d] = ring[j];

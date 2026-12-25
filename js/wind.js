@@ -21,6 +21,11 @@ export function speeltAls(van, naar) {
   if (!w || Date.now() - w.t > 90 * 60e3 || w.snel < 6) return 1;
   return windFactor(ontleed(w.uit, w.snel, van, naar).mee);
 }
+/** Alleen het weerbericht, zonder te vertalen naar je slag: dat mag ook in een ronde die telt. */
+export function windRuw() {
+  if (!w || Date.now() - w.t > 90 * 60e3) return "";
+  return w.snel < 6 ? "Bijna geen wind" : `Wind ${Math.round(w.snel)} km/u uit het ${["noorden", "noordoosten", "oosten", "zuidoosten", "zuiden", "zuidwesten", "westen", "noordwesten"][Math.round((((w.uit % 360) + 360) % 360) / 45) % 8]}`;
+}
 export function windTekst(van, naar) {
   if (!w || Date.now() - w.t > 90 * 60e3) return "";
   if (w.snel < 6) return "Bijna geen wind";

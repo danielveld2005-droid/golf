@@ -74,14 +74,14 @@ using Toybox.WatchUi as Ui;
 }
 
 (:test, :demo) function testWindAfstand(log) {
-    var r = schoon(); r.begin("P", 19); r.nr = 6; var m = r.kaart()[1], a = r.speeltAls(150), v = TEES["P"];
+    var r = schoon(); r.begin("P", 19); r.zetTelt(false); r.nr = 6; var m = r.kaart()[1], a = r.speeltAls(150), v = TEES["P"];
     naar(r, v[12], v[13]); var hoek = Math.toDegrees(Math.atan2(m[0] - v[12], m[1] - v[13])); if (hoek < 0) { hoek += 360; }
     r.naWind(200, {"current" => {"wind_speed_10m" => 20, "wind_direction_10m" => hoek}}); var tegen = r.speeltAls(150);
     r.naWind(200, {"current" => {"wind_speed_10m" => 20, "wind_direction_10m" => hoek + 180}}); var mee = r.speeltAls(150);
     log.debug("tegen " + tegen + ", mee " + mee); return a == 150 && tegen == 168 && mee == 141;
 }
 (:test, :demo) function testKorteSwing(log) {
-    var r = schoon(); r.begin("P", 19); var m = r.kaart()[1]; naar(r, m[0] - 1500, m[1]); r.slag(); naar(r, m[0] - 480, m[1]);
+    var r = schoon(); r.begin("P", 19); r.zetTelt(false); var m = r.kaart()[1]; naar(r, m[0] - 1500, m[1]); r.slag(); naar(r, m[0] - 480, m[1]);
     var k = r.korteSwing(); log.debug(k == null ? "niets" : k.toString()); if (k == null || (k[2] - 48).abs() > 12) { return false; }
     r.club = 3; return r.korteSwing() == null;                  // zelf een club gekozen: geen advies
 }
@@ -94,4 +94,17 @@ using Toybox.WatchUi as Ui;
     r.hole()[5] = [r.kaart()[1][0] + 50, r.kaart()[1][1]]; r.hole()[6] = [10, 20]; r.hole()[2] = 1; r.bewaar();
     var l = r.regels()[1]; log.debug(l); var q = new Ronde();
     return l.find(";10,20") != null && q.holes[8][5][0] == r.hole()[5][0] && Reken.json(r.vorm()).find("null") != null;
+}
+
+(:test, :demo) function testWedstrijd(log) {
+    var r = schoon(); r.begin("P", 19); var m = r.kaart()[1];
+    if (!r.telt || r.gekozen() != -1) { log.debug("standaard hoort zonder advies"); return false; }
+    naar(r, m[0] - 1500, m[1]); r.slag(); if (!r.clubOpen()) { return false; }
+    var l = r.regels()[1]; log.debug(l); if (l.find(";-1,") == null || Reken.json(r.vorm()).find("\"?\"") == null) { return false; }
+    r.zetClub(4); if (r.clubOpen() || r.hole()[3][0][0] != 4 || r.korteSwing() != null) { return false; }
+    naar(r, m[0] - 480, m[1]); r.slag(); r.hole()[2] = 1; r.bewaar();
+    var q = new Ronde(); if (!q.telt) { return false; }
+    r.klaar();                                                // onbekende club mag het leren niet laten crashen
+    r = schoon(); r.begin("P", 19); r.zetTelt(false); r.nr = 5; m = r.kaart()[1]; naar(r, m[0] - 3800, m[1]); r.slag(); naar(r, m[0] - 2800, m[1]);
+    var c = r.gekozen(); log.debug("advies op 280 m: " + CLUB_NAAM[c]); return c > 0 && !(new Ronde()).telt;
 }

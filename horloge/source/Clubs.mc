@@ -2,6 +2,8 @@
 const CLUB_ID = ["d", "h3", "h5", "i5", "i6", "i7", "i8", "i9", "pw", "gw", "w56", "w60"];
 const CLUB_NAAM = ["D", "H3", "H5", "5", "6", "7", "8", "9", "PW", "GW", "56", "60"];
 const CLUB_METERS = [205, 200, 185, 170, 160, 150, 140, 130, 120, 100, 80, 70];
+// beste club vanaf het gras bij 110, 120, 130 ... meter, uit dezelfde berekening als de telefoon
+const BESTE = [9, 8, 7, 5, 5, 3, 4, 3, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 1];
 // korte wedges: club, 1 = driekwart of 2 = half, meters
 const SWINGS = [[8, 1, 96], [8, 2, 72], [9, 1, 80], [9, 2, 60], [10, 1, 64], [10, 2, 48], [11, 1, 56], [11, 2, 42]];
 // gele tees per lus: x, y, x, y, ... in decimeters

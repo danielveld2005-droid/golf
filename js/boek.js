@@ -2,7 +2,7 @@
 import { afstand, lijnLengte, langsDwars, teePunt } from "./geo.js";
 import { holeSvg, tikPunt } from "./kaart.js";
 import { raakNotitie, rondes, staat } from "./opslag.js";
-import { vergelijkClubs } from "./slim.js";
+import { ijk, vergelijkClubs } from "./slim.js";
 import { alleSlagen, clubProfielen, holeStatistiek } from "./reken.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -38,8 +38,8 @@ export function toonBoek(app, baan, ref) {
   const n = Math.max(0, refs.indexOf(ref)), hole = baan.holes[refs[n]], tee = teePunt(hole, staat.instellingen.tee), rs = rondes();
   const st = holeStatistiek(baan, rs).find((x) => x.hole === hole), eigen = alleSlagen(baan, rs).filter((s) => s.ref === hole.ref);
   let plan = [];
-  const prof = clubProfielen(staat.clubs, alleSlagen(baan, rs)), langste = Math.max(120, ...prof.map((x) => x.normaal || 0)), pct = (x) => (x < 0.02 ? "–" : m(x * 100) + "%");
-  const keus = vergelijkClubs(baan, hole, tee, prof, langste).slice(0, 4), zonder = prof.filter((x) => !x.normaal).map((x) => x.club.naam);
+  const prof = ijk(baan, rs, clubProfielen(staat.clubs, alleSlagen(baan, rs))), pct = (x) => (x < 0.02 ? "–" : m(x * 100) + "%");
+  const keus = vergelijkClubs(baan, hole, tee, prof).slice(0, 4), zonder = prof.filter((x) => !x.normaal).map((x) => x.club.naam);
   app.innerHTML = `<header class="holekop ${hole.lus}"><a class="pijl" href="#boek/${refs[(n + 26) % 27]}" aria-label="Vorige hole">‹</a><div><h1>${baan.lussen[hole.lus]} ${hole.nr}</h1><p>Par ${hole.par}, ${hole.lengte[staat.instellingen.tee]} m van ${staat.instellingen.tee}</p></div><a class="pijl" href="#boek/${refs[(n + 1) % 27]}" aria-label="Volgende hole">›</a></header>
     <div class="speel"><div class="links"><div id="kaart"></div></div><div class="rechts">
       <section class="blok"><h2>Je plan</h2><div id="plan"></div></section>

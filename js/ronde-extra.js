@@ -1,4 +1,5 @@
 // Voorbereiden, oefenronde, medespelers, overnemen in golf.nl en halve swings.
+import { ijk } from "./slim.js";
 import { afstand, binnen, puntOp } from "./geo.js";
 import * as gps from "./gps.js";
 import { haalWeer, besteUren } from "./winter.js";
@@ -37,7 +38,7 @@ export function toonWedges(app, baan) {
 
 // ---------- alles voor je ronde ----------
 export function toonVooraf(app, baan, l) {
-  const lussen = /^[PAK]{1,2}$/.test(l || "") && new Set(l).size === l.length ? [...l] : ["P"], i = staat.instellingen, rs = rondes(), prof = clubProfielen(staat.clubs, alleSlagen(baan, rs)), st = holeStatistiek(baan, rs), les = lessen().filter((x) => x.toon);
+  const lussen = /^[PAK]{1,2}$/.test(l || "") && new Set(l).size === l.length ? [...l] : ["P"], i = staat.instellingen, rs = rondes(), prof = ijk(baan, rs, clubProfielen(staat.clubs, alleSlagen(baan, rs))), st = holeStatistiek(baan, rs), les = lessen().filter((x) => x.toon);
   const bh = baanHcp(baan, i.hcp, lussen, i.tee, i.tabel || "heren"), mee = handicapSlagen(baan, lussen, bh ?? m((i.hcp * lussen.length) / 2));
   app.innerHTML = `<header class="kop"><h1>Voor je ronde</h1><p>${lussen.map((x) => baan.lussen[x]).join(" + ")}, tee ${esc(i.tee)}${bh != null ? `, ${bh} slagen mee` : ""}</p></header>
     <section class="blok" id="weer"><h2>Weer vandaag</h2><p class="uitleg">Weer ophalen…</p></section>
