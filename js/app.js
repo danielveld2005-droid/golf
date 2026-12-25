@@ -14,6 +14,7 @@ import { kiesClub, matchplay, matchTekst, resultaat } from "./cijfers.js";
 import { lesBlok, richtBlok, toonLessen, toonRegels, toonSnel } from "./speel.js";
 import { toonAls, toonPlannen, toonPrestaties, toonSeizoen, toonVerloop } from "./terugblik.js";
 import { haalWind, speeltAls, windTekst } from "./wind.js";
+import { koppelVorm, PADEN, schatPad, STARTS, VORMEN, vormKnoppen, vormLijsten } from "./vorm.js";
 import * as sync from "./sync.js";
 
 const app = document.getElementById("app");
@@ -104,7 +105,7 @@ function toonHole(id, ref) {
     <div class="speel"><div class="links"><div id="oefenvak"></div><div id="richt"></div><div id="meters"></div>${staat.notities?.[ref]?.tekst ? `<p class="notitie">${esc(staat.notities[ref].tekst)}</p>` : ""}<div id="kaart"></div>
       <div class="wissel" role="group" aria-label="Tikken op de kaart"><button data-modus="doel" aria-pressed="true">Tik = richtpunt</button><button data-modus="slag" aria-pressed="false">Tik = vergeten slag</button></div></div>
     <div class="rechts"><div id="clubs" class="clubs" role="group" aria-label="Club"></div>
-      <button class="hoofd groot" id="slag"></button><div id="slagen"></div>
+      <button class="hoofd groot" id="slag"></button><div id="vorm"></div><div id="slagen"></div>
       <section class="blok" id="greenblok"></section><div id="mede"></div>
       <div class="knoppen"><a class="knop" href="#regels/${r.id}/${ref}">Regelhulp</a><button id="naarsnel">Snelle invoer</button><button data-zon>Zonstand</button><a class="knop" href="#kaart/${id}">Scorekaart</a><a class="knop" href="#start">Naar begin</a></div></div></div>`;
   const $ = (s) => app.querySelector(s);
@@ -169,12 +170,19 @@ function toonHole(id, ref) {
     meld(zelfde ? `Slag ${hs.slagen.length} ligt op dezelfde plek als de vorige` : `Slag ${hs.slagen.length} vastgelegd`, ["Ongedaan maken", () => { hs.slagen.splice(hs.slagen.indexOf(s), 1); raak(r); if (document.body.contains($("#slagen"))) tekenAlles(); }]);
   }
 
+  // na de slag kijk je hem na: een tik legt de vorm vast. Niet bij korte slagen, daar zegt het weinig.
+  function tekenVorm() {
+    const s = hs.slagen.at(-1), vak = $("#vorm"); if (!s || s.half || s.vorm || afstand(s.p, hole.midden) < 60) { vak.innerHTML = ""; return; }
+    vak.innerHTML = `<h3>Hoe vloog slag ${hs.slagen.length}? <small>Mag je overslaan</small></h3>${vormKnoppen(s)}`;
+    koppelVorm(vak, s, () => { raak(r); tekenVorm(); tekenSlagen(); meld(`Slag ${hs.slagen.indexOf(s) + 1}: ${VORMEN[s.vorm][0].toLowerCase()}`, ["Wissen", () => { delete s.vorm; raak(r); if (document.body.contains(vak)) { tekenVorm(); tekenSlagen(); } }]); });
+  }
   function tekenSlagen() {
-    $("#slagen").innerHTML = hs.slagen.length ? `<ol class="slagen">${slagDetails(hole, hs).map((s) => { const c = staat.clubs.find((x) => x.id === s.club); return `<li><button class="slagregel" data-open="${s.i}" aria-expanded="${open === s.i}"><b>${s.i + 1}</b><span>${esc(c?.naam || "?")}<small>${LIGGING[s.lie] || ""}${s.half ? `, ${SWINGS[soortSwing(s)][0].toLowerCase()}` : ""}${s.straf ? `, ${s.straf} straf` : ""}</small></span><em>${s.afstand != null ? m(s.afstand) + " m" : ""}<small>${s.dwars != null && Math.abs(s.dwars) >= 3 ? `${m(Math.abs(s.dwars))} m ${s.dwars < 0 ? "links" : "rechts"}` : s.dwars != null ? "op de lijn" : ""}</small></em></button>
+    $("#slagen").innerHTML = hs.slagen.length ? `<ol class="slagen">${slagDetails(hole, hs).map((s) => { const c = staat.clubs.find((x) => x.id === s.club); return `<li><button class="slagregel" data-open="${s.i}" aria-expanded="${open === s.i}"><b>${s.i + 1}</b><span>${esc(c?.naam || "?")}<small>${LIGGING[s.lie] || ""}${s.half ? `, ${SWINGS[soortSwing(s)][0].toLowerCase()}` : ""}${s.straf ? `, ${s.straf} straf` : ""}${VORMEN[s.vorm] ? `, ${VORMEN[s.vorm][0].toLowerCase()}` : ""}</small></span><em>${s.afstand != null ? m(s.afstand) + " m" : ""}<small>${s.dwars != null && Math.abs(s.dwars) >= 3 ? `${m(Math.abs(s.dwars))} m ${s.dwars < 0 ? "links" : "rechts"}` : s.dwars != null ? "op de lijn" : ""}</small></em></button>
       ${open === s.i ? `<div class="bewerk"><label>Club <select data-v="club">${clubs.map((x) => `<option value="${esc(x.id)}" ${x.id === s.club ? "selected" : ""}>${esc(x.naam)}</option>`).join("")}</select></label>
         <label>Ligging <select data-v="lie">${Object.entries(LIGGING).filter(([k]) => k !== "green").map(([k, v]) => `<option value="${k}" ${k === s.lie ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         <label>Strafslagen na deze slag <select data-v="straf">${[...new Set([0, 1, 2, s.straf || 0])].map((x) => `<option ${x === (s.straf || 0) ? "selected" : ""}>${x}</option>`).join("")}</select></label>
         <label>Swing <select data-v="half">${Object.entries(SWINGS).map(([k, [t]]) => `<option value="${k}" ${k === soortSwing(s) ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        ${vormLijsten(s)}
         <button class="rood" data-wis="${s.i}">Slag verwijderen</button></div>` : ""}</li>`; }).join("")}</ol>` : "";
     klik("[data-open]", (el) => { const i = Number(el.dataset.open); open = open === i ? null : i; tekenSlagen(); });
     app.querySelectorAll("[data-v]").forEach((el) => { el.onchange = () => { const v = el.dataset.v; hs.slagen[open][v] = v === "half" ? (el.value === "vol" ? false : el.value) : v === "straf" ? Number(el.value) : el.value; raak(r); tekenAlles(); }; });
@@ -200,7 +208,7 @@ function toonHole(id, ref) {
       location.hash = nr < holes.length - 1 ? `#ronde/${id}/${holes[nr + 1].ref}` : `#kaart/${id}`;
     };
   }
-  const tekenAlles = () => { tekenLive(); tekenSlagen(); tekenGreen(); };
+  const tekenAlles = () => { tekenLive(); tekenVorm(); tekenSlagen(); tekenGreen(); };
 
   klik("[data-modus]", (el) => { modus = el.dataset.modus; app.querySelectorAll("[data-modus]").forEach((x) => x.setAttribute("aria-pressed", x === el)); });
   $("#slag").onclick = async () => {
@@ -246,6 +254,7 @@ function toonMeer() {
   app.innerHTML = `<header class="kop"><h1>Instellingen</h1></header><div class="kolommen">
     <section class="blok"><h2>Handicap</h2><div class="veld"><label for="hcp">Exacte handicap uit golf.nl</label><input id="hcp" inputmode="decimal" value="${String(i.hcp).replace(".", ",")}"></div>
       <p class="uitleg">Geldt voor nieuwe rondes. Oude rondes houden de handicap van toen.</p></section>
+    <section class="blok"><h2>Je slaat</h2><div class="wissel" role="group" aria-label="Je slaat">${[["rechts", "Rechtshandig"], ["links", "Linkshandig"]].map(([k, t]) => `<button data-hand="${k}" aria-pressed="${(i.hand || "rechts") === k}">${t}</button>`).join("")}</div><p class="uitleg">Nodig om slice, hook en je clubpad goed te rekenen.</p></section>
     <section class="blok"><h2>Je tas</h2><p class="uitleg">Jouw schatting in meters is het startpunt. Hoe meer slagen je vastlegt, hoe meer de app met je echte afstanden rekent.</p>
       <ul class="tas">${staat.clubs.map((c, n) => `<li class="${c.weg ? "uit" : ""}"><span>${esc(c.naam)}</span>${c.soort === "putter" ? "" : `<input inputmode="numeric" aria-label="Afstand ${esc(c.naam)}" data-n="${n}" placeholder="onbekend" value="${c.schatting ?? ""}"><button data-uit="${n}">${c.weg ? "In tas" : "Uit tas"}</button>`}</li>`).join("")}</ul></section>
     <section class="blok"><h2>Telefoon en computer gelijk houden</h2>
@@ -260,6 +269,7 @@ function toonMeer() {
   const $ = (s) => app.querySelector(s);
   $("#hcp").onchange = (e) => { const v = Number(e.target.value.replace(",", ".")); if (e.target.value.trim() && v >= -10 && v <= 54) { i.hcp = Math.round(v * 10) / 10; raakInstellingen(); meld("Handicap opgeslagen"); } else { meld("Vul een handicap tot en met 54 in."); toonMeer(); } };
   app.querySelectorAll("[data-n]").forEach((el) => { el.onchange = () => { const v = Number(el.value); staat.clubs[el.dataset.n].schatting = v > 0 && v < 350 ? v : null; raakInstellingen(); meld("Afstand opgeslagen"); }; });
+  klik("[data-hand]", (el) => { i.hand = el.dataset.hand; raakInstellingen(); toonMeer(); meld("Opgeslagen"); });
   klik("[data-uit]", (el) => { const c = staat.clubs[el.dataset.uit]; c.weg = !c.weg; raakInstellingen(); toonMeer(); });
   const doe = async () => { meld("Synchroniseren…"); try { const n = await sync.synchroniseer(baan); meld(n ? `Gelijk, met ${n} nieuw van je horloge` : "Alles is gelijk"); } catch (e) { meld(`Synchroniseren lukt niet: ${e.message}`); } if (location.hash === "#meer") toonMeer(); };
   if ($("#sync")) $("#sync").onclick = doe;
@@ -272,9 +282,9 @@ function toonMeer() {
   };
   $("#csv").onclick = () => {
     const cel = (x) => { const s = String(x ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }, getal = (x) => (x == null ? "" : String(Math.round(x)));
-    const rijen = alleSlagen(baan, rondes()).map((s) => [s.datum.slice(0, 10), s.ref, s.i + 1, staat.clubs.find((c) => c.id === s.club)?.naam, LIGGING[s.lie], getal(s.afstand), getal(s.dwars), getal(s.naarGreen), s.straf || 0].map(cel).join(";"));
+    const rijen = alleSlagen(baan, rondes()).map((s) => [s.datum.slice(0, 10), s.ref, s.i + 1, staat.clubs.find((c) => c.id === s.club)?.naam, LIGGING[s.lie], getal(s.afstand), getal(s.dwars), getal(s.naarGreen), s.straf || 0, VORMEN[s.vorm]?.[0], STARTS[s.start]?.[0], PADEN[s.pad] || (schatPad(s.vorm, s.start, i.hand === "links" ? -1 : 1) ? PADEN[schatPad(s.vorm, s.start, i.hand === "links" ? -1 : 1)] + " (geschat)" : "")].map(cel).join(";"));
     if (!rijen.length) return meld("Je hebt nog geen slagen vastgelegd.");
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + ["Datum;Hole;Slag;Club;Ligging;Afstand (m);Naast de lijn (m, + is rechts);Tot de green (m);Straf", ...rijen].join("\r\n")], { type: "text/csv" }));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + ["Datum;Hole;Slag;Club;Ligging;Afstand (m);Naast de lijn (m, + is rechts);Tot de green (m);Straf;Vorm;Start;Clubpad", ...rijen].join("\r\n")], { type: "text/csv" }));
     a.download = "golfslagen.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
   $("#in").onchange = async (e) => { try {

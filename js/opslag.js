@@ -40,7 +40,8 @@ export function voegSamen(a, b) {
   for (const [k, n] of Object.entries(a.notities || {})) if (!notities[k] || n.t >= notities[k].t) notities[k] = n;
   const tests = [...new Map([...(b.tests || []), ...(a.tests || [])].map((t) => [t.t, t])).values()].sort((x, y) => x.t - y.t);
   const rangeWeg = [...new Set([...(b.rangeWeg || []), ...(a.rangeWeg || [])])];
-  const range = [...new Map([...(b.range || []), ...(a.range || [])].map((x) => [x.t, x])).values()].filter((x) => !rangeWeg.includes(x.t)).sort((x, y) => x.t - y.t);
+  // een bal waarvan je later de vorm invulde (g) wint van dezelfde bal zonder
+  const range = [...[...(b.range || []), ...(a.range || [])].reduce((q, x) => (!q.has(x.t) || (x.g || 0) >= (q.get(x.t).g || 0) ? q.set(x.t, x) : q), new Map()).values()].filter((x) => !rangeWeg.includes(x.t)).sort((x, y) => x.t - y.t);
   const lessen = [...[...(b.lessen || []), ...(a.lessen || [])].reduce((q, l) => (!q.has(l.t) || l.gewijzigd >= q.get(l.t).gewijzigd ? q.set(l.t, l) : q), new Map()).values()].sort((x, y) => x.t - y.t);
   return { versie: 1, lessen, notities, tests, range, rangeWeg, instellingen: nieuwst.instellingen, clubs: nieuwst.clubs, rondes: [...per.values()].sort((x, y) => x.id - y.id), gedaan: { ...b.gedaan, ...a.gedaan } };
 }

@@ -11,7 +11,7 @@ function ronde(id) {
   for (const h of r.holesVan(baan, lussen)) {
     if (R() < 0.06) continue;
     const slagen = []; let p = h.lijn[0];
-    if (R() < 0.6) for (let i = Math.floor(R() * 9); i >= 0; i--) { slagen.push({ club: kies(staat.clubs).id, p, n: kies([null, 5]), t: id + i, lie: kies(Object.keys(r.LIGGING)), doel: kies([null, h.midden]), straf: kies([0, 0, 0, 1, 2]), half: R() < 0.1 }); p = puntOp(p, h.midden, R() * 200, (R() - 0.5) * 60); }
+    if (R() < 0.6) for (let i = Math.floor(R() * 9); i >= 0; i--) { slagen.push({ club: kies(staat.clubs).id, p, n: kies([null, 5]), t: id + i, lie: kies(Object.keys(r.LIGGING)), doel: kies([null, h.midden]), straf: kies([0, 0, 0, 1, 2]), half: R() < 0.1, ...(R() < 0.5 ? { vorm: kies(["slice", "fade", "recht", "draw", "hook", "raar"]), start: kies([undefined, "links", "recht", "rechts"]), pad: kies([undefined, "", "buiten", "binnen", "recht"]) } : {}) }); p = puntOp(p, h.midden, R() * 200, (R() - 0.5) * 60); }
     const putts = kies([null, 0, 1, 2, 3, 6]), streep = R() < 0.05;
     holes[h.ref] = { slagen, putts, green: kies([null, h.midden, puntOp(h.midden, h.lijn[0], 5)]), vlag: kies([null, h.midden]), score: slagen.length ? kies([null, null, 1 + Math.floor(R() * 14)]) : 1 + Math.floor(R() * 14), streep, klaar: R() < 0.93, ...(R() < 0.1 ? { straf: 1 } : {}) };
   }

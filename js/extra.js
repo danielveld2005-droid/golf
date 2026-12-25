@@ -1,4 +1,5 @@
 // Schermen rond een ronde: nalopen, verslag, oude kaart invoeren en drivingrange.
+import { koppelVorm, vormOverzicht, vormStat, vormVragen } from "./vorm.js";
 import { greenSvg, holeSvg, tikPunt } from "./kaart.js";
 import { bewaar, raak, raakInstellingen, ronde, rondes, staat } from "./opslag.js";
 import { resultaat } from "./cijfers.js";
@@ -99,13 +100,16 @@ let rangeClub = "d", rangeSwing = "vol";
 export function toonRange(app, baan) {
   const clubs = staat.clubs.filter((c) => !c.weg && c.soort !== "putter"), c = clubs.find((x) => x.id === rangeClub) || clubs[0], wedge = c.soort === "wedge", sw = wedge ? rangeSwing : "vol", l = (staat.range || []).filter((x) => x.club === c.id && (x.s || "vol") === sw), vandaag = l.filter((x) => new Date(x.t).toDateString() === new Date().toDateString());
   const raak1 = l.slice(-30).filter((x) => x.r !== "mis" && x.m), med = mediaan(raak1.map((x) => x.m)), tel = (r) => l.slice(-30).filter((x) => x.r === r).length;
+  const laatste = vandaag.at(-1)?.r !== "mis" ? vandaag.at(-1) : null, vs = vormStat(c.id, alleSlagen(baan, rondes()), staat.range, staat.instellingen.hand === "links" ? -1 : 1);
   app.innerHTML = `<header class="kop"><h1>Drivingrange</h1><p>Kies je club, schat de afstand en tik waar de bal heen ging.</p></header>
     <div class="clubs">${clubs.map((x) => `<button data-c="${esc(x.id)}" aria-pressed="${x === c}">${esc(x.kort)}</button>`).join("")}</div>
     <section class="blok"><h2>${esc(c.naam)}</h2>${wedge ? `<div class="wissel" role="group" aria-label="Swing">${[["vol", "Vol"], ["driekwart", "Driekwart"], ["half", "Half"]].map(([k, t]) => `<button data-sw="${k}" aria-pressed="${k === sw}">${t}</button>`).join("")}</div>` : ""}<div class="veld"><label for="rm">Afstand in meters</label><input id="rm" inputmode="numeric" value="${l.filter((x) => x.m).at(-1)?.m || (sw === "vol" ? c.schatting : c.swings?.[sw]) || ""}"></div>
       <div class="richting"><button data-r="links">Links</button><button data-r="recht">Recht</button><button data-r="rechts">Rechts</button></div><button data-r="mis" class="breedknop">Misser</button>
       <p class="uitleg">Vandaag ${vandaag.length} ${vandaag.length === 1 ? "bal" : "ballen"} met deze club. ${l.length ? `<button id="terugbal" class="link">Laatste wissen</button>` : ""}</p></section>
+    ${laatste ? `<section class="blok" id="vormvak"><h2>Hoe vloog je laatste bal? <small>Mag je overslaan</small></h2>${vormVragen(laatste)}</section>` : ""}
     ${l.length ? `<section class="blok"><h2>Je laatste ${Math.min(30, l.length)}</h2><div class="cijfers"><div><strong>${med ? m(med) : "–"}</strong>meter</div><div><strong>${tel("recht")}</strong>recht</div><div><strong>${tel("links")}</strong>links</div><div><strong>${tel("rechts")}</strong>rechts</div><div><strong>${tel("mis")}</strong>missers</div></div>
-      ${sw !== "vol" ? `<p class="uitleg">Vanaf drie geraakte ballen rekent de app hiermee bij <a href="#wedges">halve swings</a>.</p>` : raak1.length >= 5 ? `<button id="neem">Gebruik ${m(med)} m als schatting (nu ${c.schatting ?? "onbekend"})</button>` : `<p class="uitleg">Vanaf vijf geraakte ballen kun je de afstand overnemen als schatting.</p>`}<p class="uitleg">Rangeballen vliegen vaak korter dan gewone ballen. Daarom telt een volle slag van de range niet vanzelf mee in je analyse.</p></section>` : ""}`;
+      ${sw !== "vol" ? `<p class="uitleg">Vanaf drie geraakte ballen rekent de app hiermee bij <a href="#wedges">halve swings</a>.</p>` : raak1.length >= 5 ? `<button id="neem">Gebruik ${m(med)} m als schatting (nu ${c.schatting ?? "onbekend"})</button>` : `<p class="uitleg">Vanaf vijf geraakte ballen kun je de afstand overnemen als schatting.</p>`}<p class="uitleg">Rangeballen vliegen vaak korter dan gewone ballen. Daarom telt een volle slag van de range niet vanzelf mee in je analyse.</p></section>` : ""}
+    ${vs.n ? `<section class="blok"><h2>Vorm ${esc(c.naam)}</h2>${vormOverzicht(c, vs)}</section>` : ""}`;
   const $ = (s) => app.querySelector(s);
   app.querySelectorAll("[data-c]").forEach((el) => { el.onclick = () => { rangeClub = el.dataset.c; toonRange(app, baan); }; });
   app.querySelectorAll("[data-r]").forEach((el) => { el.onclick = () => {
@@ -114,6 +118,7 @@ export function toonRange(app, baan) {
     (staat.range ||= []).push({ t: Date.now(), club: c.id, ...(sw === "vol" ? {} : { s: sw }), r: el.dataset.r, m: el.dataset.r === "mis" ? null : m(v) }); bewaar(); toonRange(app, baan);
   }; });
   app.querySelectorAll("[data-sw]").forEach((el) => { el.onclick = () => { rangeSwing = el.dataset.sw; toonRange(app, baan); }; });
+  if (laatste) koppelVorm($("#vormvak"), laatste, () => { laatste.g = Date.now(); bewaar(); const y = scrollY; toonRange(app, baan); scrollTo(0, y); });
   $("#terugbal")?.addEventListener("click", () => { const x = l.at(-1); x.weg = true; (staat.rangeWeg ||= []).push(x.t); staat.range = staat.range.filter((y) => y !== x); bewaar(); toonRange(app, baan); });
   $("#neem")?.addEventListener("click", () => { c.schatting = m(med); raakInstellingen(); toonRange(app, baan); });
 }
